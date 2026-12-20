@@ -82,3 +82,23 @@ annotation은 스펙상 "힌트"이고 믿을 수 없는 서버의 것은 판단
 **쓰기 승인은 서버가 아니라 비서(클라이언트)가 한다** — 서버는 `readOnlyHint=false`만 단다.
 
 SDK 메모: Python SDK 2.x의 `streamable_http_client`에는 `headers` 인자가 없다. `create_mcp_http_client(headers=…)`로 만든 HTTP 클라이언트를 넘긴다.
+
+## 사내 문서 MCP 서버 (`chat_ui/mcp_servers/docs/`)
+
+5편에서 만든 서버. ETL이 적재한 문서 조각(`docs` 스키마)과 지식 그래프(`kg` 스키마)를 도구 세 개로 내준다. 모두 읽기 전용이다.
+
+```powershell
+.\.venv\Scripts\python.exe -m chat_ui.mcp_servers.docs        # http://127.0.0.1:8302/mcp
+```
+
+| 도구 | |
+|---|---|
+| `search_docs(query, k, type, team, include_obsolete)` | 질문과 가까운 조각. 기본은 고정 길이 조각 + 키워드·의미 합치기(`DOCS_STRATEGY`, `DOCS_METHOD`). 폐지된 옛 판은 기본으로 뺀다. Ollama가 꺼져 있으면 키워드 검색만 하고 그렇게 알린다 |
+| `read_doc(ref)` | 문서 번호(`POL-SEC`)면 문서 정보와 목차, 조각 ref(`POL-SEC#f12`)면 그 조각의 원문과 앞뒤 조각. 새 판이 있으면 `superseded_by` |
+| `doc_graph(name, relation)` | 사람·팀·문서·장애·서버 이름으로 그래프의 대상을 찾아 이어진 것들과 근거 조각. 모델이 이은 관계에는 `by: 모델 추정`이 붙는다 |
+
+결과마다 `ref`가 붙는다: `문서번호#조각` (`f` 고정 길이, `s` 제목 기준, `m` 의미 기준). 비서는 이 ref를 답의 근거로 단다.
+
+- `servers.yaml`의 `docs`가 붙으면 비서 코드 안의 옛 문서 검색(`doc_search`, md 6개 + BM25)은 빠진다. 4편 장별 상태(1~5장)에서는 붙이지 않는다([업무 비서 서버](assistant.md)).
+- 서버는 조각 목록과 키워드 색인을 메모리에 두고, ETL이 다시 돌면(마지막 실행 번호가 바뀌면) 새로 읽는다.
+- 그룹웨어 MCP와 달리 사용자를 가리지 않는다. 문서마다 볼 수 있는 사람이 다른 회사라면 `_meta`의 사용자로 조각을 걸러야 하는 자리다(이 실습에서는 하지 않았다).

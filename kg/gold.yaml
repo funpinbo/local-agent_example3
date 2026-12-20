@@ -1,0 +1,397 @@
+# 정답 그래프 (5편 그래프 평가용)
+#
+# 문서를 사람이 읽고 적은 사실이다. ETL이 만든 그래프를 이것과 비교해 관계별 정밀도·재현율을 잰다(kg/evaluate.py).
+# 정답을 추출기에 맞춰 고치지 않는다. 고칠 때는 문서를 다시 읽고 근거 문장이 있을 때만.
+#
+# 자동으로 채우는 부분 (kg/gold.py):
+#   - 문서 39개: corpus/manifest.yaml의 종류 → 클래스, owner → authoredBy, team → ownedBy, 판·날짜·상태
+#   - 조항: clauses에 적은 조 개수만큼 clause:<문서>/<n>과 hasClause
+#
+# edges: 근거 원천(문서 id 또는 gw = 그룹웨어 API)별로 "주어 관계 목적어"를 적는다.
+#   맨 앞 "~ "는 글에 직접 적혀 있지 않고 읽는 사람이 이어 붙이는 관계(implicit)다. 규칙 추출기는 대개 못 찾고,
+#   LLM 추출기가 찾는지 따로 본다.
+#   "| k=v, k=v"는 엣지 속성.
+
+clauses: {POL-SEC: 25, POL-BUY: 6, POL-REC: 5, POL-TRV: 4}
+
+doc_class:
+  규정: Policy
+  지침: Policy
+  운영문서: OperationDoc
+  장애보고서: IncidentReport
+  회의록: MeetingMinutes
+  견적: Quotation
+  품의서: PurchaseProposal
+  보고서: Report
+  신청서: Form
+  서약서: Form
+  안내: Guide
+
+entities:
+  # 사람·조직 (그룹웨어 사용자 + 문서에만 나오는 사람)
+  person:jaehwi:  [Person, 이재휘, {name: 이재휘, title: 선임, user_id: jaehwi}]
+  person:jiyoung: [Person, 박지영, {name: 박지영, title: 팀장, user_id: jiyoung}]
+  person:seojun:  [Person, 이서준, {name: 이서준, title: 책임, user_id: seojun}]
+  person:haeun:   [Person, 최하은, {name: 최하은, title: 사원, user_id: haeun}]
+  person:dongho:  [Person, 한동호, {name: 한동호, title: 본부장, user_id: dongho}]
+  person:sora:    [Person, 윤소라, {name: 윤소라, title: 책임, user_id: sora}]
+  person:taeyang: [Person, 오태양, {name: 오태양, title: 책임, user_id: taeyang}]
+  person:김민재:   [Person, 김민재, {name: 김민재, title: 인턴}]
+  team:AI플랫폼팀:  [Team, AI플랫폼팀, {name: AI플랫폼팀}]
+  team:기술본부:    [Team, 기술본부, {name: 기술본부}]
+  team:구매팀:     [Team, 구매팀, {name: 구매팀}]
+  team:보안팀:     [Team, 보안팀, {name: 보안팀}]
+  team:경영지원팀:  [Team, 경영지원팀, {name: 경영지원팀}]
+  team:플랫폼개발팀: [Team, 플랫폼개발팀, {name: 플랫폼개발팀}]
+  vendor:하늘시스템: [Vendor, 하늘시스템, {name: 하늘시스템}]
+  vendor:바다컴퓨팅: [Vendor, 바다컴퓨팅, {name: 바다컴퓨팅}]
+  vendor:산들IT:    [Vendor, 산들IT, {name: 산들IT}]
+  vendor:누리전자:   [Vendor, 누리전자, {name: 누리전자}]
+  vendor:와치랩:     [Vendor, 와치랩, {name: 와치랩}]
+  vendor:모니터원:   [Vendor, 모니터원, {name: 모니터원}]
+  vendor:지피유뷰:   [Vendor, 지피유뷰, {name: 지피유뷰}]
+  # 자산
+  server:1호기: [Server, 1호기, {name: 1호기, role: 대화}]
+  server:2호기: [Server, 2호기, {name: 2호기, role: 문서 검색·요약}]
+  server:3호기: [Server, 3호기, {name: 3호기, role: 평가·배치 (증설 검토)}]
+  service:문서검색:    [Service, 사내 문서 검색, {name: 사내 문서 검색}]
+  service:GPU모니터링: [Service, GPU 모니터링, {name: GPU 모니터링}]
+  service:LLM게이트웨이: [Service, 로컬 LLM 게이트웨이, {name: 로컬 LLM 게이트웨이}]
+  equipment:NG-EQ-0417: [Equipment, 휴대용 전력 측정기, {name: 휴대용 전력 측정기, asset_no: NG-EQ-0417}]
+  # 장애
+  incident:INC-1008: [Incident, 2호기 메모리 부족, {grade: 2}]
+  incident:INC-1027: [Incident, 1호기 디스크 사용량 경고, {grade: 3}]
+  incident:INC-1103: [Incident, 1호기 드라이버 업데이트 후 GPU 인식 실패, {grade: 2}]
+  incident:INC-1109: [Incident, 2호기 vLLM 새 버전 기동 실패, {grade: 3}]
+  incident:INC-1110: [Incident, 사내 문서 검색 응답 지연, {grade: 3}]
+  incident:INC-1111: [Incident, GPU 모니터링 알림 누락, {grade: 3}]
+  # 회의 (그룹웨어 일정의 시작 시각이 id) · 출장
+  meeting:2026-10-01T10:00: [Meeting, 로컬 LLM 도입 킥오프]
+  meeting:2026-10-06T14:00: [Meeting, 서버·모델 연동 점검]
+  meeting:2026-10-08T10:00: [Meeting, 주간 팀 회의]
+  meeting:2026-10-09T13:00: [Meeting, OOM 장애 회고]
+  meeting:2026-10-15T10:00: [Meeting, 주간 팀 회의]
+  meeting:2026-10-20T15:00: [Meeting, 문서 검색 데모 (신규 입사자 교육)]
+  meeting:2026-10-21T11:00: [Meeting, 로그 보관 기간 협의]
+  meeting:2026-10-22T10:00: [Meeting, 주간 팀 회의]
+  meeting:2026-10-23T14:00: [Meeting, 본부 월간 회의]
+  meeting:2026-10-27T13:00: [Meeting, 평가셋 2차 검토]
+  meeting:2026-10-28T15:00: [Meeting, 4분기 구매 계획]
+  meeting:2026-11-12T10:00: [Meeting, 주간 팀 회의]
+  meeting:2026-11-12T14:00: [Meeting, 로그 보관 60일 적용 점검]
+  meeting:2026-11-13T15:00: [Meeting, GPU 증설 견적 검토]
+  trip:2026-10-15_서울: [Trip, AI 인프라 세미나 (출장)]
+  trip:2026-11-05_판교: [Trip, 판교 데이터센터 견학 (출장)]
+  # 결재 (그룹웨어 결재 id) · 문서에만 있는 결재
+  approval:gw-1: [Approval, AI 인프라 세미나 참석 출장, {kind: 출장신청, status: approved}]
+  approval:gw-2: [Approval, GPU 모니터링 라이선스 구매, {kind: 구매품의, status: approved}]
+  approval:gw-3: [Approval, AI 인프라 세미나 출장 결과 보고, {kind: 출장보고, status: approved}]
+  approval:gw-4: [Approval, LLM 요청 로그 90일 보관 예외 신청, {kind: 보안예외, status: rejected}]
+  approval:gw-5: [Approval, LLM 요청 로그 60일 보관 예외 재신청, {kind: 보안예외, status: approved}]
+  approval:gw-6: [Approval, 판교 데이터센터 견학 출장, {kind: 출장신청, status: approved}]
+  approval:doc-PUR-1119P: [Approval, GPU 서버 증설 구매 품의서, {kind: 구매품의}]
+  # 견적 항목
+  offer:PUR-1118Q/하늘시스템: [Offer, 하늘시스템 견적, {amount: 31460000, lead_weeks: 6, warranty_years: 1}]
+  offer:PUR-1118Q/바다컴퓨팅: [Offer, 바다컴퓨팅 견적, {amount: 33000000, lead_weeks: 3, warranty_years: 3}]
+  offer:PUR-1118Q/산들IT:    [Offer, 산들IT 견적, {amount: 32450000, lead_weeks: 4, warranty_years: 2}]
+  offer:PUR-1105Q/바다컴퓨팅: [Offer, 바다컴퓨팅 노트북 견적, {amount: 14300000, lead_weeks: 2, warranty_years: 2}]
+  offer:PUR-1105Q/하늘시스템: [Offer, 하늘시스템 노트북 견적, {amount: 13750000, lead_weeks: 3, warranty_years: 1}]
+  offer:PUR-1105Q/누리전자:   [Offer, 누리전자 노트북 견적, {amount: 14850000, lead_weeks: 1, warranty_years: 3}]
+  offer:PUR-1014P/와치랩:     [Offer, 와치랩 견적, {amount: 12100000}]
+  offer:PUR-1014P/모니터원:   [Offer, 모니터원 견적, {amount: 11550000}]
+  offer:PUR-1014P/지피유뷰:   [Offer, 지피유뷰 견적, {amount: 13200000}]
+
+# 결정 사항 글머리 수 (decision:<회의록>#1..n, decidedIn 그 회의) · 할 일 수 (action:<문서>#1..n)
+decisions: {MTG-1001: 3, MTG-1008: 2, MTG-1009: 3, MTG-1015: 2, MTG-1021: 3, MTG-1022: 2, MTG-1023: 3, MTG-1112: 3, MTG-1113: 2}
+actions: {MTG-1001: 3, INC-1008: 3, INC-1027: 2, INC-1103: 2, INC-1109: 2, INC-1110: 1, INC-1111: 1}
+minutes:   # 회의록 → 회의
+  MTG-1001: meeting:2026-10-01T10:00
+  MTG-1008: meeting:2026-10-08T10:00
+  MTG-1009: meeting:2026-10-09T13:00
+  MTG-1015: meeting:2026-10-15T10:00
+  MTG-1021: meeting:2026-10-21T11:00
+  MTG-1022: meeting:2026-10-22T10:00
+  MTG-1023: meeting:2026-10-23T14:00
+  MTG-1112: meeting:2026-11-12T10:00
+  MTG-1113: meeting:2026-11-13T15:00
+
+edges:
+  gw:
+    - person:jaehwi memberOf team:AI플랫폼팀
+    - person:jiyoung memberOf team:AI플랫폼팀
+    - person:seojun memberOf team:AI플랫폼팀
+    - person:haeun memberOf team:AI플랫폼팀
+    - person:dongho memberOf team:기술본부
+    - person:sora memberOf team:구매팀
+    - person:taeyang memberOf team:보안팀
+    - person:jiyoung heads team:AI플랫폼팀
+    - person:dongho heads team:기술본부
+    # 일정: 주최와 초대
+    - meeting:2026-10-01T10:00 organizer person:jiyoung
+    - meeting:2026-10-01T10:00 invitee person:jaehwi
+    - meeting:2026-10-01T10:00 invitee person:seojun
+    - meeting:2026-10-01T10:00 invitee person:haeun
+    - meeting:2026-10-06T14:00 organizer person:jaehwi
+    - meeting:2026-10-06T14:00 invitee person:seojun
+    - meeting:2026-10-08T10:00 organizer person:jiyoung
+    - meeting:2026-10-08T10:00 invitee person:jaehwi
+    - meeting:2026-10-08T10:00 invitee person:seojun
+    - meeting:2026-10-08T10:00 invitee person:haeun
+    - meeting:2026-10-09T13:00 organizer person:jaehwi
+    - meeting:2026-10-09T13:00 invitee person:jiyoung
+    - meeting:2026-10-15T10:00 organizer person:jiyoung
+    - meeting:2026-10-15T10:00 invitee person:jaehwi
+    - meeting:2026-10-15T10:00 invitee person:seojun
+    - meeting:2026-10-15T10:00 invitee person:haeun
+    - meeting:2026-10-20T15:00 organizer person:jaehwi
+    - meeting:2026-10-20T15:00 invitee person:haeun
+    - meeting:2026-10-20T15:00 invitee person:jiyoung
+    - meeting:2026-10-20T15:00 invitee person:seojun
+    - meeting:2026-10-21T11:00 organizer person:taeyang
+    - meeting:2026-10-21T11:00 invitee person:jaehwi
+    - meeting:2026-10-22T10:00 organizer person:jiyoung
+    - meeting:2026-10-22T10:00 invitee person:jaehwi
+    - meeting:2026-10-22T10:00 invitee person:seojun
+    - meeting:2026-10-22T10:00 invitee person:haeun
+    - meeting:2026-10-23T14:00 organizer person:dongho
+    - meeting:2026-10-23T14:00 invitee person:jiyoung
+    - meeting:2026-10-27T13:00 organizer person:seojun
+    - meeting:2026-10-27T13:00 invitee person:haeun
+    - meeting:2026-10-28T15:00 organizer person:sora
+    - meeting:2026-10-28T15:00 invitee person:dongho
+    - meeting:2026-11-12T10:00 organizer person:jiyoung
+    - meeting:2026-11-12T10:00 invitee person:jaehwi
+    - meeting:2026-11-12T10:00 invitee person:seojun
+    - meeting:2026-11-12T10:00 invitee person:haeun
+    - meeting:2026-11-12T14:00 organizer person:taeyang
+    - meeting:2026-11-12T14:00 invitee person:jaehwi
+    - meeting:2026-11-13T15:00 organizer person:seojun
+    - meeting:2026-11-13T15:00 invitee person:jaehwi
+    - trip:2026-10-15_서울 traveler person:jaehwi
+    - trip:2026-11-05_판교 traveler person:jaehwi
+    # 결재
+    - approval:gw-1 drafter person:jaehwi
+    - approval:gw-1 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-1 concerns trip:2026-10-15_서울
+    - approval:gw-2 drafter person:jaehwi
+    - approval:gw-2 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-2 approver person:dongho | seq=1, decision=approve
+    - approval:gw-3 drafter person:jaehwi
+    - approval:gw-3 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-3 concerns trip:2026-10-15_서울
+    - approval:gw-4 drafter person:jaehwi
+    - approval:gw-4 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-4 approver person:taeyang | seq=1, decision=reject
+    - approval:gw-5 drafter person:jaehwi
+    - approval:gw-5 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-5 approver person:taeyang | seq=1, decision=approve
+    - approval:gw-6 drafter person:jaehwi
+    - approval:gw-6 approver person:jiyoung | seq=0, decision=approve
+    - approval:gw-6 concerns trip:2026-11-05_판교
+
+  OPS-01:
+    - person:jiyoung heads team:AI플랫폼팀
+  OPS-02:
+    - doc:OPS-02 describes incident:INC-1109
+  OPS-03v2:
+    - doc:OPS-03v2 supersedes doc:OPS-03
+    - doc:OPS-03v2 concerns server:1호기
+    - doc:OPS-03v2 concerns server:2호기
+  OPS-04:
+    - doc:OPS-04 concerns approval:gw-5
+  OPS-05:
+    - doc:OPS-05 describes incident:INC-1110
+  POL-LLM:
+    - doc:POL-LLM references clause:POL-SEC/18
+    - doc:POL-LLM basedOn clause:POL-SEC/12
+    - doc:POL-LLM concerns server:1호기
+    - doc:POL-LLM concerns server:2호기
+    - doc:POL-LLM concerns server:3호기
+  POL-PRIV:
+    - doc:POL-PRIV references clause:POL-SEC/12
+  GUIDE-1007:
+    - doc:GUIDE-1007 references clause:POL-SEC/18
+
+  INC-1008:
+    - doc:INC-1008 reportsOn incident:INC-1008
+    - incident:INC-1008 affects server:2호기
+    - doc:INC-1008 references doc:OPS-03
+    - action:INC-1008#1 actionOf incident:INC-1008
+    - action:INC-1008#2 actionOf incident:INC-1008
+    - action:INC-1008#3 actionOf incident:INC-1008
+    - action:INC-1008#3 ledTo doc:OPS-03
+    - ~ action:INC-1008#2 ledTo doc:PUR-1014P
+  INC-1027:
+    - doc:INC-1027 reportsOn incident:INC-1027
+    - incident:INC-1027 affects server:1호기
+    - action:INC-1027#1 actionOf incident:INC-1027
+    - action:INC-1027#2 actionOf incident:INC-1027
+  INC-1103:
+    - doc:INC-1103 reportsOn incident:INC-1103
+    - incident:INC-1103 affects server:1호기
+    - action:INC-1103#1 actionOf incident:INC-1103
+    - action:INC-1103#2 actionOf incident:INC-1103
+  INC-1109:
+    - doc:INC-1109 reportsOn incident:INC-1109
+    - incident:INC-1109 affects server:2호기
+    - doc:INC-1109 references doc:OPS-02
+    - doc:INC-1109 references doc:OPS-03v2
+    - action:INC-1109#1 actionOf incident:INC-1109
+    - action:INC-1109#2 actionOf incident:INC-1109
+    - action:INC-1109#2 ledTo doc:OPS-03v2
+  INC-1110:
+    - doc:INC-1110 reportsOn incident:INC-1110
+    - incident:INC-1110 affects service:문서검색
+    - action:INC-1110#1 actionOf incident:INC-1110
+  INC-1111:
+    - doc:INC-1111 reportsOn incident:INC-1111
+    - incident:INC-1111 affects service:GPU모니터링
+    - incident:INC-1111 affects server:2호기
+    - action:INC-1111#1 actionOf incident:INC-1111
+    - ~ doc:PUR-1014P ledTo incident:INC-1111
+
+  MTG-1001:
+    - meeting:2026-10-01T10:00 attendee person:jiyoung
+    - meeting:2026-10-01T10:00 attendee person:jaehwi
+    - meeting:2026-10-01T10:00 attendee person:seojun
+    - meeting:2026-10-01T10:00 attendee person:haeun
+    - decision:MTG-1001#2 assignedTo person:jaehwi
+    - decision:MTG-1001#2 assignedTo person:seojun
+    - decision:MTG-1001#2 assignedTo person:haeun
+    - action:MTG-1001#1 actionOf meeting:2026-10-01T10:00
+    - action:MTG-1001#2 actionOf meeting:2026-10-01T10:00
+    - action:MTG-1001#3 actionOf meeting:2026-10-01T10:00
+    - action:MTG-1001#1 assignedTo person:jaehwi
+    - action:MTG-1001#2 assignedTo person:seojun
+    - action:MTG-1001#3 assignedTo person:haeun
+    - ~ action:MTG-1001#3 ledTo doc:GUIDE-1007
+  MTG-1008:
+    - meeting:2026-10-08T10:00 attendee person:jiyoung
+    - meeting:2026-10-08T10:00 attendee person:jaehwi
+    - meeting:2026-10-08T10:00 attendee person:seojun
+    - meeting:2026-10-08T10:00 attendee person:haeun
+    - decision:MTG-1008#2 concerns server:2호기
+    - ~ decision:MTG-1008#1 ledTo meeting:2026-10-20T15:00
+  MTG-1009:
+    - meeting:2026-10-09T13:00 attendee person:jiyoung
+    - meeting:2026-10-09T13:00 attendee person:jaehwi
+    - meeting:2026-10-09T13:00 concerns incident:INC-1008
+    - doc:MTG-1009 references doc:INC-1008
+    - doc:MTG-1009 references doc:OPS-03
+    - decision:MTG-1009#1 assignedTo person:jaehwi
+    - decision:MTG-1009#2 ledTo doc:OPS-03
+    - ~ decision:MTG-1009#1 ledTo doc:PUR-1014P
+    - ~ incident:INC-1008 ledTo meeting:2026-10-09T13:00
+  MTG-1015:
+    - meeting:2026-10-15T10:00 attendee person:jiyoung
+    - meeting:2026-10-15T10:00 attendee person:seojun
+    - meeting:2026-10-15T10:00 attendee person:haeun
+    - decision:MTG-1015#1 assignedTo person:jaehwi
+    - decision:MTG-1015#2 assignedTo person:haeun
+  MTG-1021:
+    - meeting:2026-10-21T11:00 attendee person:taeyang
+    - meeting:2026-10-21T11:00 attendee person:jaehwi
+    - meeting:2026-10-21T11:00 concerns approval:gw-4
+    - doc:MTG-1021 references clause:POL-SEC/12
+    - ~ decision:MTG-1021#1 basedOn clause:POL-SEC/12
+    - decision:MTG-1021#1 assignedTo team:보안팀
+    - decision:MTG-1021#2 assignedTo team:AI플랫폼팀
+    - decision:MTG-1021#3 assignedTo team:보안팀
+    - ~ decision:MTG-1021#2 ledTo approval:gw-5
+    - ~ decision:MTG-1021#3 ledTo meeting:2026-11-12T14:00
+  MTG-1022:
+    - meeting:2026-10-22T10:00 attendee person:jiyoung
+    - meeting:2026-10-22T10:00 attendee person:jaehwi
+    - meeting:2026-10-22T10:00 attendee person:seojun
+    - meeting:2026-10-22T10:00 attendee person:haeun
+    - decision:MTG-1022#2 assignedTo person:jaehwi
+    - ~ decision:MTG-1022#2 ledTo doc:RPT-1103
+  MTG-1023:
+    - meeting:2026-10-23T14:00 attendee person:dongho
+    - meeting:2026-10-23T14:00 attendee person:jiyoung
+    - team:AI플랫폼팀 partOf team:기술본부
+    - decision:MTG-1023#1 assignedTo team:AI플랫폼팀
+    - decision:MTG-1023#1 assignedTo team:구매팀
+    - decision:MTG-1023#3 assignedTo person:dongho
+    - ~ decision:MTG-1023#2 ledTo trip:2026-11-05_판교
+    - ~ decision:MTG-1023#1 ledTo meeting:2026-11-13T15:00
+  MTG-1112:
+    - meeting:2026-11-12T10:00 attendee person:jiyoung
+    - meeting:2026-11-12T10:00 attendee person:jaehwi
+    - meeting:2026-11-12T10:00 attendee person:seojun
+    - meeting:2026-11-12T10:00 attendee person:haeun
+    - incident:INC-1103 similarTo incident:INC-1109
+    - doc:MTG-1112 references doc:OPS-03v2
+    - decision:MTG-1112#2 ledTo doc:OPS-03v2
+    - ~ decision:MTG-1112#3 ledTo meeting:2026-11-13T15:00
+  MTG-1113:
+    - meeting:2026-11-13T15:00 attendee person:seojun
+    - meeting:2026-11-13T15:00 attendee person:jaehwi
+    - doc:MTG-1113 references clause:POL-BUY/3
+    - decision:MTG-1113#2 basedOn clause:POL-BUY/3
+    - ~ decision:MTG-1113#1 ledTo doc:PUR-1118Q
+
+  PUR-1014P:
+    - doc:PUR-1014P references doc:INC-1008
+    - doc:PUR-1014P concerns incident:INC-1008
+    - doc:PUR-1014P concerns service:GPU모니터링
+    - doc:PUR-1014P concerns server:1호기
+    - doc:PUR-1014P concerns server:2호기
+    - doc:PUR-1014P requestedBy team:AI플랫폼팀
+    - doc:PUR-1014P selects offer:PUR-1014P/와치랩
+    - offer:PUR-1014P/와치랩 offeredBy vendor:와치랩
+    - offer:PUR-1014P/모니터원 offeredBy vendor:모니터원
+    - offer:PUR-1014P/지피유뷰 offeredBy vendor:지피유뷰
+    - offer:PUR-1014P/와치랩 listedIn doc:PUR-1014P
+    - offer:PUR-1014P/모니터원 listedIn doc:PUR-1014P
+    - offer:PUR-1014P/지피유뷰 listedIn doc:PUR-1014P
+    - approval:gw-2 approvalOf doc:PUR-1014P
+  PUR-1105Q:
+    - doc:PUR-1105Q requestedBy team:플랫폼개발팀
+    - offer:PUR-1105Q/바다컴퓨팅 offeredBy vendor:바다컴퓨팅
+    - offer:PUR-1105Q/하늘시스템 offeredBy vendor:하늘시스템
+    - offer:PUR-1105Q/누리전자 offeredBy vendor:누리전자
+    - offer:PUR-1105Q/바다컴퓨팅 listedIn doc:PUR-1105Q
+    - offer:PUR-1105Q/하늘시스템 listedIn doc:PUR-1105Q
+    - offer:PUR-1105Q/누리전자 listedIn doc:PUR-1105Q
+  PUR-1118Q:
+    - doc:PUR-1118Q requestedBy team:AI플랫폼팀
+    - offer:PUR-1118Q/하늘시스템 offeredBy vendor:하늘시스템
+    - offer:PUR-1118Q/바다컴퓨팅 offeredBy vendor:바다컴퓨팅
+    - offer:PUR-1118Q/산들IT offeredBy vendor:산들IT
+    - offer:PUR-1118Q/하늘시스템 listedIn doc:PUR-1118Q
+    - offer:PUR-1118Q/바다컴퓨팅 listedIn doc:PUR-1118Q
+    - offer:PUR-1118Q/산들IT listedIn doc:PUR-1118Q
+  PUR-1119P:
+    - doc:PUR-1119P references doc:PUR-1118Q
+    - doc:PUR-1119P requestedBy team:AI플랫폼팀
+    - doc:PUR-1119P selects offer:PUR-1118Q/바다컴퓨팅
+    - doc:PUR-1119P basedOn clause:POL-BUY/3
+    - doc:PUR-1119P basedOn clause:POL-BUY/4
+    - doc:PUR-1119P concerns server:3호기
+    - approval:doc-PUR-1119P approvalOf doc:PUR-1119P
+    - approval:doc-PUR-1119P drafter person:jaehwi
+    - approval:doc-PUR-1119P approver person:jiyoung | seq=0
+    - approval:doc-PUR-1119P approver person:dongho | seq=1
+
+  RPT-1016:
+    - doc:RPT-1016 describes trip:2026-10-15_서울
+    - approval:gw-3 approvalOf doc:RPT-1016
+  RPT-1103:
+    - doc:RPT-1103 references doc:INC-1008
+    - doc:RPT-1103 references doc:INC-1027
+  RPT-1109:
+    - doc:RPT-1109 describes trip:2026-11-05_판교
+    - doc:RPT-1109 concerns server:3호기
+
+  SCN-1020:
+    - person:김민재 memberOf team:AI플랫폼팀
+    - doc:SCN-1020 references clause:POL-SEC/18
+  SCN-1024:
+    - approval:gw-5 approvalOf doc:SCN-1024
+    - doc:SCN-1024 concerns service:LLM게이트웨이
+    - doc:SCN-1024 concerns server:1호기
+    - doc:SCN-1024 concerns server:2호기
+  SCN-1104:
+    - doc:SCN-1104 concerns trip:2026-11-05_판교
+    - trip:2026-11-05_판교 carried equipment:NG-EQ-0417

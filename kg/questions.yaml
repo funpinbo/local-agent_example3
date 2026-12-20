@@ -1,0 +1,66 @@
+# 그래프 질문 (5(2) GraphRAG 앞부분: "조각 검색으로는 어렵고 그래프로는 쉬운 질문")
+#
+# sql은 kg 스키마에서 돈다(search_path가 kg). 첫 칸의 값 집합이 expect와 같아야 한다.
+# 정답 그래프(gold)에서는 모두 맞아야 하고(tests/test_p5_kg.py), ETL이 만든 그래프에서는 맞는지 기록한다(steps/p5_etl.py).
+# needs: llm 이면 규칙 추출로는 못 만드는 관계(글에 직접 적히지 않았거나 문장을 읽어야 하는 관계)가 있어야 답이 나온다.
+
+- id: g01
+  q: OOM 대응 문서(OPS-03)의 최신판은?
+  sql: SELECT latest_version('doc:OPS-03')
+  expect: [doc:OPS-03v2]
+
+- id: g02
+  q: 2호기에 영향을 준 장애는?
+  sql: SELECT src FROM edge WHERE prop = 'affects' AND dst = 'server:2호기'
+  expect: [incident:INC-1008, incident:INC-1109, incident:INC-1111]
+
+- id: g03
+  q: 정보보안 규정 제12조를 근거로 삼거나 언급한 문서는?
+  sql: SELECT DISTINCT src FROM edge WHERE prop IN ('basedOn', 'references') AND dst = 'clause:POL-SEC/12' AND src LIKE 'doc:%'
+  expect: [doc:POL-LLM, doc:POL-PRIV, doc:MTG-1021]
+
+- id: g04
+  q: GPU 서버 증설 품의서는 누가 어떤 순서로 결재하나?
+  sql: |
+    SELECT e.dst FROM edge e JOIN edge o ON o.src = e.src AND o.prop = 'approvalOf' AND o.dst = 'doc:PUR-1119P'
+     WHERE e.prop = 'approver' ORDER BY (e.attrs->>'seq')::int
+  expect: [person:jiyoung, person:dongho]
+  ordered: true
+
+- id: g05
+  q: 이재휘가 실제로 참석한 회의에서 정한 결정 중 문서로 이어진 것은?
+  sql: |
+    SELECT d.dst FROM edge a JOIN edge m ON m.prop = 'decidedIn' AND m.dst = a.src
+      JOIN edge d ON d.src = m.src AND d.prop = 'ledTo' AND d.dst LIKE 'doc:%'
+     WHERE a.prop = 'attendee' AND a.dst = 'person:jaehwi'
+  expect: [doc:OPS-03, doc:OPS-03v2, doc:PUR-1014P, doc:RPT-1103, doc:PUR-1118Q]
+  needs: llm
+
+- id: g06
+  q: 판교 데이터센터 견학 때 가지고 나간 장비는?
+  sql: SELECT dst FROM edge WHERE src = 'trip:2026-11-05_판교' AND prop = 'carried'
+  expect: [equipment:NG-EQ-0417]
+
+- id: g07
+  q: 10월 OOM 장애(INC-1008)는 11월 모니터링 알림 누락(INC-1111)과 어떻게 이어지나? (경로에 품의서가 있어야 함)
+  sql: SELECT x FROM paths('incident:INC-1008', 'incident:INC-1111', 4) p, unnest(p.path) x WHERE x = 'doc:PUR-1014P'
+  expect: [doc:PUR-1014P]
+  needs: llm
+
+- id: g08
+  q: 보안팀이 맡은 결정은? (조직으로 배정된 것)
+  sql: SELECT src FROM edge WHERE prop = 'assignedTo' AND dst = 'team:보안팀'
+  expect: ["decision:MTG-1021#1", "decision:MTG-1021#3"]
+
+- id: g09
+  q: 그룹웨어 일정에는 초대됐지만 회의록상 참석하지 않은 사람은? (10/15 주간 회의)
+  sql: |
+    SELECT i.dst FROM edge i WHERE i.src = 'meeting:2026-10-15T10:00' AND i.prop = 'invitee'
+    EXCEPT SELECT a.dst FROM edge a WHERE a.src = 'meeting:2026-10-15T10:00' AND a.prop = 'attendee'
+  expect: [person:jaehwi]
+
+- id: g10
+  q: AI플랫폼팀의 상위 조직은?
+  sql: SELECT id FROM follow('team:AI플랫폼팀', 'partOf')
+  expect: [team:기술본부]
+  needs: llm

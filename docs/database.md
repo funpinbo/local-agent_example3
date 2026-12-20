@@ -11,7 +11,7 @@ docker compose -f infra/docker-compose.yml up -d
 | 계정 | 스키마 | 쓰는 쪽 |
 |---|---|---|
 | `groupware` | `groupware` | 그룹웨어 서버만 |
-| `assistant` | `agent`, `docs` | 업무 비서 (그룹웨어 스키마 권한 없음) |
+| `assistant` | `agent`, `docs`, `kg`, `etl` | 업무 비서 (그룹웨어 스키마 권한 없음) |
 | `postgres` | 전체 | 관리 |
 
 비서가 그룹웨어 데이터를 보려면 반드시 그룹웨어 API(→ MCP 서버)를 거친다. 이 경계를 코드가 아니라 DB 권한으로 지킨다. 두 계정 모두 데이터베이스에 스키마를 만들 수 있다(테스트는 임시 스키마를 만들고 지운다).
@@ -32,6 +32,24 @@ docker compose -f infra/docker-compose.yml up -d
 | `llm_calls` | 모델 호출 한 번: **모델이 본 프롬프트 원문, 쓴 글자 원문**, 토큰 수, 시간, 첫 토큰 후보, HTTP 요청 |
 | `tool_calls` | 도구 호출: 이름, 인자, 결과, 성공 여부, 시간 |
 | `mcp_messages` | MCP JSON-RPC 메시지 원문 (보냄/받음) |
+
+### `docs` — 사내 문서 (5편)
+
+| 테이블 | 한 행 |
+|---|---|
+| `documents` | 문서 하나 (대장 번호, 경로, 제목·종류·팀·작성자·날짜·판·상태, sha256, 칸별 출처, 파서 결과) |
+| `chunks` | 조각 하나 (방식 fixed·structure·semantic, 제목 경로, 쪽, 전문 검색용 `tsv`) |
+| `embeddings` | (글 sha256, 모델) → `vector(1024)`, HNSW 색인 |
+
+### `kg` — 지식 그래프 (5편)
+
+`class`·`property`(온톨로지), `entity`·`edge`(그래프), `alias`(이름 → id), `evidence`(근거: 원천·조각·구절·추출기). 규칙은 [온톨로지 문서](ontology.md).
+
+### `etl` — 적재 기록 (5편)
+
+`runs`(실행 하나: 설정·통계·품질 검사), `file_state`(파일마다 마지막 sha256), `events`(단계별 기록), `source_snapshot`(그룹웨어 마지막 응답).
+
+세 스키마 모두 `assistant` 계정이 만든다(첫 적재 때 마이그레이션). Qdrant는 docker compose의 `qdrant` 서비스(127.0.0.1:6333).
 
 ## 조회 예
 

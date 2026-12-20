@@ -1,0 +1,126 @@
+# 놀러가자 사내 지식 온톨로지 (5편)
+#
+# 이 파일 하나가 기준이다. 여기서 세 가지를 만든다.
+#   1) Postgres kg 스키마의 클래스·속성 표 (kg/store.py → kg.class, kg.property)
+#      → 엣지를 넣을 때 트리거가 도메인·레인지·함수성·순환 금지를 검사하고, 검증 뷰가 최소 개수를 검사한다.
+#   2) OWL(Turtle)과 SHACL 모양 파일 (kg/export.py) → Protégé로 열어 보거나 pySHACL로 따로 검증
+#   3) LLM 추출기가 쓰는 JSON 스키마 (etl/llm_extract.py) → 모델이 온톨로지 밖의 관계를 지어내지 못하게
+#
+# 이름 규칙: 클래스는 PascalCase, 속성은 camelCase. id는 "접두사:키" (person:jaehwi, doc:POL-SEC, clause:POL-SEC/12)
+#
+# 속성 특성
+#   functional          주어 하나에 값이 하나뿐 (문서의 소유 팀은 하나)
+#   inverse_functional  목적어 하나에 주어가 하나뿐 (한 문서를 대체하는 새 판은 하나)
+#   acyclic             자기 자신으로 돌아오는 경로가 생기면 안 됨 (A가 B를 대체하고 B가 A를 대체 X)
+#   transitive          질의할 때 재귀로 펼친다 (팀 → 본부 → 회사)
+#   symmetric           한 방향만 저장하고 질의는 양쪽으로
+#   min                 주어마다 최소 개수 (검증 뷰에서 위반으로 보고)
+# 엣지 속성(edge_attrs)은 관계 자체에 붙는 값이다 (결재 순서, 결정, 결재 시각 등).
+
+name: nolleogaja-office
+version: 1.0.0
+namespace: "http://nolleogaja.example/onto#"
+data_namespace: "http://nolleogaja.example/id/"
+
+datatypes: [string, text, int, decimal, date, datetime, bool]
+
+classes:
+  Thing:            {label: 것}
+
+  # ---------------------------------------------------------------- 행위자
+  Agent:            {parent: Thing, label: 행위자}
+  Person:           {parent: Agent, label: 사람, prefix: person,
+                     attrs: {name: {type: string, required: true}, title: {type: string}, user_id: {type: string}}}
+  Organization:     {parent: Agent, label: 조직, attrs: {name: {type: string, required: true}}}
+  Team:             {parent: Organization, label: 팀·본부, prefix: team}
+  Vendor:           {parent: Organization, label: 공급사, prefix: vendor}
+
+  # ---------------------------------------------------------------- 문서 (파일 하나 = 문서 하나 = 판 하나)
+  Document:         {parent: Thing, label: 문서, prefix: doc,
+                     attrs: {doc_id: {type: string, required: true}, title: {type: string, required: true},
+                             date: {type: date}, version: {type: string},
+                             status: {type: string, enum: [유효, 폐지]}, format: {type: string}}}
+  Policy:           {parent: Document, label: 규정·지침}
+  OperationDoc:     {parent: Document, label: 운영 문서}
+  IncidentReport:   {parent: Document, label: 장애 보고서}
+  MeetingMinutes:   {parent: Document, label: 회의록}
+  Quotation:        {parent: Document, label: 견적 비교표}
+  PurchaseProposal: {parent: Document, label: 구매 품의서}
+  Report:           {parent: Document, label: 보고서}
+  Form:             {parent: Document, label: 신청서·서약서}
+  Guide:            {parent: Document, label: 안내서}
+  Clause:           {parent: Thing, label: 조항, prefix: clause,
+                     attrs: {number: {type: int, required: true}, heading: {type: string}}}
+
+  # ---------------------------------------------------------------- 자산
+  Asset:            {parent: Thing, label: 자산, attrs: {name: {type: string, required: true}}}
+  Server:           {parent: Asset, label: 서버, prefix: server, attrs: {role: {type: string}}}
+  Service:          {parent: Asset, label: 서비스, prefix: service}
+  Equipment:        {parent: Asset, label: 장비, prefix: equipment, attrs: {asset_no: {type: string}}}
+
+  # ---------------------------------------------------------------- 일어난 일
+  Happening:        {parent: Thing, label: 일어난 일, attrs: {start: {type: datetime}, end: {type: datetime}}}
+  Incident:         {parent: Happening, label: 장애, prefix: incident,
+                     attrs: {grade: {type: int}, impact: {type: text}, cause: {type: text}}}
+  Meeting:          {parent: Happening, label: 회의, prefix: meeting,
+                     attrs: {title: {type: string}, location: {type: string}}}
+  Trip:             {parent: Happening, label: 출장, prefix: trip, attrs: {place: {type: string}, purpose: {type: text}}}
+
+  # ---------------------------------------------------------------- 결정과 일
+  Decision:         {parent: Thing, label: 결정, prefix: decision, attrs: {text: {type: text, required: true}}}
+  ActionItem:       {parent: Thing, label: 할 일, prefix: action,
+                     attrs: {text: {type: text, required: true}, due: {type: date}}}
+  Approval:         {parent: Thing, label: 결재 건, prefix: approval,
+                     attrs: {kind: {type: string}, title: {type: string}, status: {type: string, enum: [approved, rejected, pending]},
+                             created_at: {type: datetime}, decided_at: {type: datetime}}}
+  Offer:            {parent: Thing, label: 견적 항목, prefix: offer,
+                     attrs: {amount: {type: int}, lead_weeks: {type: int}, warranty_years: {type: int}, support: {type: string}}}
+
+properties:
+  # ---------------------------------------------------------------- 조직
+  memberOf:     {label: 소속, domain: [Person], range: [Team], functional: true, min: 1}
+  partOf:       {label: 상위 조직, domain: [Team], range: [Organization], functional: true, transitive: true, acyclic: true}
+  heads:        {label: 장을 맡음, domain: [Person], range: [Team], inverse_functional: true}
+
+  # ---------------------------------------------------------------- 문서
+  authoredBy:   {label: 작성·기안, domain: [Document], range: [Agent], min: 1}
+  ownedBy:      {label: 관리 팀, domain: [Document], range: [Team], functional: true, min: 1}
+  supersedes:   {label: 이전 판을 대체, domain: [Document], range: [Document],
+                 functional: true, inverse_functional: true, acyclic: true, inverse: supersededBy}
+  references:   {label: 언급·첨부, domain: [Document], range: [Document, Clause]}
+  hasClause:    {label: 조항을 가짐, domain: [Policy], range: [Clause], inverse_functional: true, inverse: clauseOf}
+  basedOn:      {label: 근거 조항, domain: [Decision, Document, Approval, ActionItem], range: [Clause]}
+  describes:    {label: 다룸, domain: [Document], range: [Happening]}
+  reportsOn:    {label: 보고 대상 장애, parent: describes, domain: [IncidentReport], range: [Incident], functional: true, min: 1}
+  records:      {label: 기록한 회의, parent: describes, domain: [MeetingMinutes], range: [Meeting], functional: true, min: 1}
+
+  # ---------------------------------------------------------------- 장애·자산
+  affects:      {label: 영향 받은 자산, domain: [Incident], range: [Asset], min: 1}
+  runsOn:       {label: 돌아가는 서버, domain: [Service], range: [Server]}
+  similarTo:    {label: 겉보기 비슷함, domain: [Incident], range: [Incident], symmetric: true}
+
+  # ---------------------------------------------------------------- 회의·결정·할 일
+  organizer:    {label: 주최, domain: [Meeting], range: [Person], functional: true}
+  invitee:      {label: 초대(일정), domain: [Meeting], range: [Person]}
+  attendee:     {label: 실제 참석(회의록), domain: [Meeting], range: [Person]}
+  decidedIn:    {label: 결정한 회의, domain: [Decision], range: [Meeting], functional: true, min: 1}
+  actionOf:     {label: 나온 곳, domain: [ActionItem], range: [Meeting, Incident], functional: true, min: 1}
+  assignedTo:   {label: 담당, domain: [ActionItem, Decision], range: [Person, Team]}
+  concerns:     {label: 대상, domain: [Decision, ActionItem, Meeting, Approval, Document], range: [Asset, Happening, Document, Approval]}
+  ledTo:        {label: 이어짐, domain: [Happening, Decision, Document, Approval, ActionItem],
+                 range: [Decision, Document, ActionItem, Approval, Happening],
+                 acyclic: true}
+
+  # ---------------------------------------------------------------- 출장·장비
+  traveler:     {label: 출장자, domain: [Trip], range: [Person], min: 1}
+  carried:      {label: 가지고 간 장비, domain: [Trip], range: [Equipment]}
+
+  # ---------------------------------------------------------------- 구매·결재
+  requestedBy:  {label: 요청 부서, domain: [Quotation, PurchaseProposal, Approval], range: [Team], functional: true}
+  offeredBy:    {label: 공급사, domain: [Offer], range: [Vendor], functional: true, min: 1}
+  listedIn:     {label: 실린 견적표, domain: [Offer], range: [Quotation, PurchaseProposal], functional: true, min: 1}
+  selects:      {label: 고른 견적, domain: [PurchaseProposal], range: [Offer], functional: true}
+  drafter:      {label: 기안자, domain: [Approval], range: [Person], functional: true, min: 1}
+  approver:     {label: 결재자, domain: [Approval], range: [Person], min: 1,
+                 edge_attrs: {seq: int, decision: string, comment: text, decided_at: datetime}}
+  approvalOf:   {label: 결재 대상 문서, domain: [Approval], range: [Document]}

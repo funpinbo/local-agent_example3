@@ -1,0 +1,357 @@
+# 5편 골든 질문 세트 (2026-12-14)
+#
+# 정답은 조각 id가 아니라 "문서 id + 조각 안에 있어야 하는 구절"로 적는다. 청킹 방식이 바뀌어도 같은 기준으로 잴 수 있다.
+#   gold:   반드시 찾아야 하는 근거 목록. 항목 하나는 대안(any) 중 하나만 찾으면 된다.
+#   대안:   doc(문서 id) + all(한 조각 안에 모두 있어야 하는 구절). 비교할 때 공백·쉼표·표 구분자는 무시한다.
+#   gold가 빈 목록이면 문서에 답이 없는 질문이다 (지어내지 않고 "없다"고 답해야 정답).
+#
+# type: fact(문장) · table(표) · xlsx · scan(OCR 필요) · version(최신판) · confusable(비슷한 문서가 섞임)
+#       · paraphrase(질문과 문서의 단어가 다름) · multi(근거 여러 개) · relation(사람·팀·결재·규정 연결) · none(답 없음)
+
+- id: q01
+  q: 요청 로그 기본 보관 기간은 며칠이야?
+  type: table
+  answer: 30일
+  gold:
+    - any: [{doc: POL-SEC, all: ["요청 로그", "30일", "생성형 AI 서비스 포함"]}, {doc: POL-SEC, all: ["기본 보관 기간을 30일로"]}]
+
+- id: q02
+  q: 요청 로그 보관 기간을 예외로 늘리면 최대 며칠까지 가능해?
+  type: fact
+  answer: 60일
+  gold:
+    - any: [{doc: POL-SEC, all: ["최대 60일을 넘을 수 없다"]}]
+
+- id: q03
+  q: 보안 예외를 신청할 때 결재선에 누구를 넣어야 해?
+  type: fact
+  answer: 소속 팀장과 보안팀 담당자
+  gold:
+    - any: [{doc: POL-SEC, all: ["소속 팀장과 보안팀 담당자"]}]
+
+- id: q04
+  q: 보안팀은 보안 예외 신청을 며칠 안에 처리해야 해?
+  type: fact
+  answer: 5영업일 안에 승인 또는 반려
+  gold:
+    - any: [{doc: POL-SEC, all: ["5영업일 안에 승인 또는 반려"]}]
+
+- id: q05
+  q: 로그 60일 보관 예외 신청서에 적은 보호 조치가 뭐야?
+  type: scan
+  answer: 열람 권한을 AI플랫폼팀 2명(이재휘, 이서준)으로 제한하고 열람 기록을 보관
+  gold:
+    - any: [{doc: SCN-1024, all: ["열람 권한", "2명"]}]
+
+- id: q06
+  q: 로그 60일 보관 예외는 보안팀이 언제 승인했어?
+  type: scan
+  answer: 2026-10-28
+  gold:
+    - any: [{doc: SCN-1024, all: ["2026-10-28 승인"]}, {doc: OPS-04, all: ["2026-10-28 승인"]}]
+
+- id: q07
+  q: 판교 데이터센터 견학 때 회사 밖으로 가지고 나간 장비가 뭐야?
+  type: scan
+  answer: 휴대용 전력 측정기 1대 (NG-EQ-0417)
+  gold:
+    - any: [{doc: SCN-1104, all: ["휴대용 전력 측정기"]}]
+
+- id: q08
+  q: 인턴 김민재가 정보보호 서약서를 쓴 날짜는?
+  type: scan
+  answer: 2026-10-20
+  gold:
+    - any: [{doc: SCN-1020, all: ["김민재", "2026-10-20"]}]
+
+- id: q09
+  q: GPU 서버 견적 중 가장 싼 곳은 어디고 얼마야?
+  type: xlsx
+  answer: 하늘시스템, 31,460,000원
+  gold:
+    - any: [{doc: PUR-1118Q, all: ["하늘시스템", "31460000"]}, {doc: PUR-1119P, all: ["하늘시스템(31460000원)"]}]
+
+- id: q10
+  q: GPU 서버를 바다컴퓨팅에서 사기로 한 이유가 뭐야?
+  type: fact
+  answer: 납기 3주로 12월 안에 설치할 수 있고, 보증 3년·방문 지원 (최저가 하늘시스템은 납기 6주)
+  gold:
+    - any: [{doc: PUR-1119P, all: ["납기 3주로 12월 안에 설치"]}]
+
+- id: q11
+  q: GPU 서버 견적에서 납기가 가장 빠른 공급사는?
+  type: confusable
+  answer: 바다컴퓨팅 (3주). 노트북 견적의 누리전자(1주)와 헷갈리면 안 됨
+  gold:
+    - any: [{doc: PUR-1118Q, all: ["바다컴퓨팅", "3주"]}]
+
+- id: q12
+  q: 구매 총액이 3천만 원이면 결재선이 어떻게 돼?
+  type: table
+  answer: 요청 부서 팀장 → 본부장
+  gold:
+    - any: [{doc: POL-BUY, all: ["1천만 원 이상 5천만 원 미만", "팀장 → 본부장"]}]
+
+- id: q13
+  q: 견적을 몇 곳 비교해야 하고, 얼마부터 그래야 해?
+  type: fact
+  answer: 예상 금액 500만 원 이상이면 3곳 이상
+  gold:
+    - any: [{doc: POL-BUY, all: ["500만 원 이상이면 서로 다른 공급사 3곳"]}]
+
+- id: q14
+  q: 판교로 출장 가면 하루 숙박비는 얼마까지 돼?
+  type: table
+  answer: 130,000원
+  gold:
+    - any: [{doc: POL-TRV, all: ["숙박비", "판교는 130000원"]}]
+
+- id: q15
+  q: 장애 보고서는 몇 년 보존해야 해?
+  type: table
+  answer: 3년
+  gold:
+    - any: [{doc: POL-REC, all: ["장애 보고서", "3년"]}]
+
+- id: q16
+  q: 모니터링 라이선스를 최저가 말고 와치랩으로 산 이유는?
+  type: fact
+  answer: 메신저 알림이 꼭 필요해서 (최저가 모니터원은 메신저 알림 없음)
+  gold:
+    - any: [{doc: PUR-1014P, all: ["메신저 알림이 꼭 필요해서"]}]
+
+- id: q17
+  q: 1호기의 max-num-seqs는 얼마로 잡혀 있어?
+  type: table
+  answer: 32
+  gold:
+    - any: [{doc: OPS-03v2, all: ["max-num-seqs", "1호기", "8192"]}]
+
+- id: q18
+  q: 지금 2호기의 gpu-memory-utilization은 얼마야?
+  type: version
+  answer: 0.90 (11월 새 버전 적용 때 0.85에서 올림). 0.85는 예전 값
+  gold:
+    - any: [{doc: OPS-03v2, all: ["0.85에서 0.90으로 올렸다"]}, {doc: INC-1109, all: ["0.85에서 0.90으로 올렸다"]}]
+
+- id: q19
+  q: OOM 대응 문서 최신판에서 바뀐 점이 뭐야?
+  type: version
+  answer: 서버별 설정값 표를 넣고 2호기 설정을 바꿈 (2판, 2026-11-12)
+  gold:
+    - any: [{doc: OPS-03v2, all: ["2판에서 바뀐 점"]}]
+
+- id: q20
+  q: 정보보안 규정 3.2판에서 새로 생긴 내용은?
+  type: version
+  answer: 제12조의 요청 로그 항목과 제4장(생성형 AI 서비스)
+  gold:
+    - any: [{doc: POL-SEC, all: ["3.2판에서 제12조의 요청 로그 항목과 제4장"]}]
+
+- id: q21
+  q: 2호기 새 버전이 기동되지 않았던 원인이 뭐야?
+  type: confusable
+  answer: max-model-len 32768에 필요한 KV 캐시가 GPU 남은 메모리보다 컸음 (16384로 낮춰 해결)
+  gold:
+    - any: [{doc: INC-1109, all: ["max-model-len 32768"]}, {doc: OPS-02, all: ["max-model-len 32768"]}]
+
+- id: q22
+  q: 10월 8일 2호기 장애 원인은?
+  type: confusable
+  answer: gpu-memory-utilization 0.95로 여유 메모리가 없었고 동시 요청이 몰림
+  gold:
+    - any: [{doc: INC-1008, all: ["gpu-memory-utilization이 0.95"]}, {doc: MTG-1009, all: ["0.95가 원인"]}]
+
+- id: q23
+  q: 1호기가 11월 3일 아침에 안 떴던 이유는?
+  type: confusable
+  answer: 드라이버와 CUDA 런타임 버전 불일치로 GPU를 인식하지 못함
+  gold:
+    - any: [{doc: INC-1103, all: ["드라이버 버전과 설치된 CUDA 런타임 버전이 맞지 않아"]}]
+
+- id: q24
+  q: 11월에 서버가 기동되지 않은 장애가 두 번 있었는데 각각 원인이 뭐였어?
+  type: multi
+  answer: 11/3 1호기는 드라이버·CUDA 불일치, 11/9 2호기는 max-model-len 32768
+  gold:
+    - any: [{doc: INC-1103, all: ["드라이버 버전과 설치된 CUDA 런타임 버전이 맞지 않아"]}]
+    - any: [{doc: INC-1109, all: ["max-model-len 32768"]}, {doc: OPS-02, all: ["max-model-len 32768"]}]
+
+- id: q25
+  q: 문서 검색이 느렸던 원인은?
+  type: fact
+  answer: 색인 재생성이 업무 시간(오후 2시)에 돌면서 검색 서버 CPU를 다 씀
+  gold:
+    - any: [{doc: INC-1110, all: ["색인 재생성 작업이 업무 시간"]}, {doc: OPS-05, all: ["색인 재생성이 업무 시간"]}]
+
+- id: q26
+  q: 2호기 메모리가 93%까지 갔는데 알림이 안 온 이유는?
+  type: fact
+  answer: 모니터링 라이선스 키가 2호기에 등록되지 않았음
+  gold:
+    - any: [{doc: INC-1111, all: ["2호기에는 빠져"]}]
+
+- id: q27
+  q: 1호기 디스크가 가득 찼던 이유는?
+  type: fact
+  answer: 로그 보관 기간이 정해지지 않아 삭제 작업을 꺼 둔 채 로그가 쌓임
+  gold:
+    - any: [{doc: INC-1027, all: ["삭제 작업을 꺼 둔 상태"]}]
+
+- id: q28
+  q: GPU 메모리가 터져서 서버가 죽으면 설정을 어떻게 하라고 되어 있어?
+  type: paraphrase
+  answer: gpu-memory-utilization을 0.85에서 시작해 부하 테스트를 보며 올림, max-model-len·동시 요청 수 조정
+  gold:
+    - any: [{doc: OPS-03v2, all: ["0.85에서 시작해"]}, {doc: OPS-03, all: ["0.85부터 시작해"]}]
+
+- id: q29
+  q: 집에서 회사 시스템에 들어가려면 어떻게 해야 해?
+  type: paraphrase
+  answer: 회사가 지정한 VPN을 거쳐야 함 (AI 서비스 관리 화면은 외부 접속 불가)
+  gold:
+    - any: [{doc: POL-SEC, all: ["지정한 VPN"]}]
+
+- id: q30
+  q: 그만둔 사람 계정은 언제까지 막아야 해?
+  type: paraphrase
+  answer: 사유가 생긴 날로부터 1영업일 안에 잠금
+  gold:
+    - any: [{doc: POL-SEC, all: ["1영업일 안에 잠근다"]}]
+
+- id: q31
+  q: 개인정보가 새어 나간 것 같으면 누구한테 말해야 해?
+  type: paraphrase
+  answer: 보안팀 오태양 책임에게 즉시 알리고 로그를 보존
+  gold:
+    - any: [{doc: POL-PRIV, all: ["보안팀(오태양 책임)에 알리고"]}]
+
+- id: q32
+  q: AI 비서에 넣으면 안 되는 정보가 뭐야?
+  type: paraphrase
+  answer: 주민등록번호, 계좌번호, 고객 연락처, 비밀유지 대상 정보
+  gold:
+    - any: [{doc: POL-SEC, all: ["주민등록번호, 계좌번호"]}, {doc: GUIDE-1007, all: ["주민등록번호, 계좌번호"]}]
+
+- id: q33
+  q: 킥오프 때 모델 평가는 누가 맡기로 했어?
+  type: fact
+  answer: 이서준 책임
+  gold:
+    - any: [{doc: MTG-1001, all: ["모델 평가: 이서준 책임"]}, {doc: OPS-01, all: ["모델 평가 담당은 이서준 책임"]}]
+
+- id: q34
+  q: 본부 회의에서 GPU 증설이랑 같이 검토하라고 한 게 뭐야?
+  type: fact
+  answer: 외부 데이터센터(코로케이션)
+  gold:
+    - any: [{doc: MTG-1023, all: ["코로케이션"]}]
+
+- id: q35
+  q: 로그 보관 기간 협의에서 다시 신청할 때 붙인 조건은?
+  type: fact
+  answer: 60일로 줄이고 프롬프트 원문은 남기지 않음
+  gold:
+    - any: [{doc: MTG-1021, all: ["프롬프트 원문은 남기지 않는 조건"]}]
+
+- id: q36
+  q: 11월 둘째 주 회의에서 장애 보고서에 대해 정한 건?
+  type: fact
+  answer: 장애 보고서 양식 통일 (개요 표, 원인, 조치, 재발 방지)
+  gold:
+    - any: [{doc: MTG-1112, all: ["장애 보고서 양식 통일"]}]
+
+- id: q37
+  q: 세미나에서 메모리 여유에 가장 큰 영향을 준다고 한 건?
+  type: fact
+  answer: 최대 컨텍스트 길이를 업무에 필요한 만큼만 잡는 것
+  gold:
+    - any: [{doc: RPT-1016, all: ["최대 컨텍스트 길이를 업무에 필요한 만큼만"]}]
+
+- id: q38
+  q: 판교 데이터센터 랙 하나 빌리면 한 달에 얼마야?
+  type: table
+  answer: 1,800,000원 (견적 전 참고치)
+  gold:
+    - any: [{doc: RPT-1109, all: ["랙 1개 임대", "1800000"]}]
+
+- id: q39
+  q: 10월 넷째 주 사용자는 몇 명이었어?
+  type: fact
+  answer: 약 120명 (첫 주 47명)
+  gold:
+    - any: [{doc: RPT-1103, all: ["넷째 주 약 120명"]}, {doc: MTG-1023, all: ["약 120명"]}]
+
+- id: q40
+  q: 보안팀이 로그 90일 보관을 반려한 근거 규정 조항이 뭐야?
+  type: relation
+  answer: 정보보안 규정 제12조 (예외라도 요청 로그는 최대 60일)
+  gold:
+    - any: [{doc: MTG-1021, all: ["제12조에 따라"]}]
+    - any: [{doc: POL-SEC, all: ["최대 60일을 넘을 수 없다"]}]
+
+- id: q41
+  q: GPU 서버 구매 품의는 누가 결재하고, 왜 그 사람들이야?
+  type: relation
+  answer: 박지영 팀장 → 한동호 본부장. 총액 3,300만 원이 1천만~5천만 원 구간이라서
+  gold:
+    - any: [{doc: PUR-1119P, all: ["박지영 팀장 → 한동호 본부장"]}]
+    - any: [{doc: POL-BUY, all: ["1천만 원 이상 5천만 원 미만"]}]
+
+- id: q42
+  q: 3호기는 어떤 용도로 쓰려는 거고 언제 들어와?
+  type: multi
+  answer: 평가·배치 작업용, 12월 안 설치 목표(납기 3주)
+  gold:
+    - any: [{doc: POL-LLM, all: ["3호기", "평가·배치 작업"]}, {doc: PUR-1119P, all: ["평가·배치 작업을 맡을 3호기"]}]
+    - any: [{doc: PUR-1119P, all: ["12월 안에 설치"]}]
+
+- id: q43
+  q: 10월 OOM 장애 뒤에 산 물건이 나중에 문제를 일으킨 적 있어?
+  type: relation
+  answer: OOM 뒤 산 GPU 모니터링 라이선스가 2호기에 등록되지 않아 11/11 알림 누락
+  gold:
+    - any: [{doc: PUR-1014P, all: ["INC-1008"]}, {doc: MTG-1009, all: ["모니터링 SaaS 라이선스를 구매한다"]}]
+    - any: [{doc: INC-1111, all: ["2호기에는 빠져"]}]
+
+- id: q44
+  q: 로컬 LLM 서버 한 달 전기 요금은 얼마야?
+  type: none
+  answer: 문서에 없음
+  gold: []
+
+- id: q45
+  q: 바다컴퓨팅 영업 담당자 연락처 알려 줘
+  type: none
+  answer: 문서에 없음
+  gold: []
+
+# ---------------------------------------------------------------- 2026-12-14 추가: 정보보안 규정 전문(5쪽)에서
+- id: q46
+  q: 판교 견학 때 장비를 밖으로 가지고 나간 절차는 어느 규정에 따른 거야?
+  type: relation
+  answer: 정보보안 규정 제22조 (반출 신청서 + 소속 팀장 확인, 반입 때 경영지원팀 확인). 실제 신청서도 팀장 확인과 경영지원팀 반입 확인을 받았다.
+  gold:
+    - any: [{doc: POL-SEC, all: ["장비 반출 신청서를 내고 소속 팀장의 확인"]}]
+    - any: [{doc: SCN-1104, all: ["반입 확인", "경영지원팀 확인"]}]
+
+- id: q47
+  q: 신규 입사자는 정보보호 서약서를 언제까지 내야 해?
+  type: fact
+  answer: 입사한 날로부터 1개월 안 (인턴·파견 인력 포함)
+  gold:
+    - any: [{doc: POL-SEC, all: ["입사한 날로부터 1개월 안에 보안 교육을 받고 정보보호 서약서"]}]
+
+- id: q48
+  q: 사내 문서 검색 시스템 로그는 어디에 저장되고 얼마나 보관해?
+  type: table
+  answer: 로그 저장소 C, 요청 로그 30일 / 오류 로그 90일 (별표 1)
+  gold:
+    - any: [{doc: POL-SEC, all: ["사내 문서 검색", "로그 저장소 C", "30일 / 90일"]}]
+
+- id: q49
+  q: 정보보안 규정에서 비밀번호 기준이 바뀐 건 몇 판이야?
+  type: version
+  answer: 3.1판 (2026-02-01 시행, 제9조)
+  gold:
+    - any: [{doc: POL-SEC, all: ["3.1", "2026-02-01", "제9조 비밀번호 기준 변경"]}]

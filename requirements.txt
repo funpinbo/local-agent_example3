@@ -22,3 +22,17 @@ psycopg-pool==3.3.3
 mcp==2.3.0
 mcp-server-time==2026.11.4
 pyyaml
+
+# 5편 1단계: 사내 문서 만들기 (확인일 2026-12-14, PyPI 최신)
+openpyxl==3.1.5
+markdown==3.11.4
+pillow==13.0.0
+playwright==1.66.0
+
+# 5편 2단계: ETL·그래프 (확인일 2026-12-14, PyPI 최신)
+pymupdf==2.2
+numpy==2.5.5
+qdrant-client==1.20.1
+rdflib==7.6.0
+pyshacl==0.40.2
+# OCR: Tesseract(윈도 설치본 + 한국어 데이터) 또는 PaddleOCR 3.x(이미 있으면 steps/p5_etl.py가 먼저 쓴다)

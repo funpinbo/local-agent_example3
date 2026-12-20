@@ -7,6 +7,9 @@
   그룹웨어 도구는 빼고(문서 검색만 남김), 쓰기 도구는 실행 전에 사람 승인을 받는다(toolcall.run_loop의 approve).
 - 5장: Skill을 켜면 평소에는 Skill 한 줄 목록 + 기본 도구(비서 코드·그룹웨어·시간)만 싣고,
   load_skill로 절차를 불러오면 그 Skill의 allowed-tools만 남긴다(skills.py).
+- 5편: 사내 문서 MCP 서버(docs)가 붙어 있으면 비서 코드 안의 옛 문서 검색(doc_search, md 6개 + BM25)을 빼고
+  그 서버의 search_docs·read_doc·doc_graph를 쓴다. 답에 적힌 근거 번호가 실제 도구 결과에 있었는지는 코드가 확인한다
+  (check_citations).
 - 서비스 보강(블로그 이후): 대화 이어가기(history)와 단계 계획(planner).
   실제로 써 보니 "일정 만들고 그 내용으로 결재 올려 줘"에서 모델이 첫 단계만 하고 "진행하겠습니다"로 멈췄다.
   그래서 모델에게 먼저 단계 목록만 JSON으로 쓰게 하고, 단계가 둘 이상이면 코드가 한 단계씩 돌린다(3편 Planner–Executor).
@@ -16,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from typing import Callable
 
@@ -23,7 +27,7 @@ from chat_ui.agent import skills as skills_mod
 from chat_ui.agent import toolcall
 
 # Skill을 켰을 때 Skill 없이도 붙여 두는 도구의 출처. Notion·filesystem은 Skill을 불러야 보인다.
-BASE_SOURCES = {"local", "mcp:groupware", "mcp:time"}
+BASE_SOURCES = {"local", "mcp:groupware", "mcp:time", "mcp:docs"}
 from common import doc_tools, gw_tools
 
 SYSTEM = """너는 놀러가자 회사 {user_name}({user})의 업무 비서다. 오늘은 {today}이다.
@@ -48,6 +52,8 @@ def tools(host=None, exclude_servers: set[str] | None = None) -> list[toolcall.T
     out = local_tools()
     if any(t.source == "mcp:groupware" for t in mcp_tools):
         out = [t for t in out if not t.name.startswith("gw_")]
+    if any(t.source == "mcp:docs" for t in mcp_tools):          # 5편: 문서 서버가 붙으면 옛 문서 검색은 뺀다
+        out = [t for t in out if t.name != "doc_search"]
     if host is not None:
         names = {t.name for t in out}
         for t in mcp_tools:
@@ -87,6 +93,31 @@ def guard_write_claims(answer: str, events: list[dict], tools_: list[toolcall.To
     if did or not any(c in answer for c in WRITE_CLAIMS):
         return answer
     return answer + "\n\n⚠ 확인: 이번 실행에서 실제로 실행된 쓰기 작업(메일·일정·결재)은 없습니다. 답의 내용과 다를 수 있습니다."
+
+
+# 근거 번호 모양: [mail:12] [approval:3] [POL-SEC#f12] [03_oom.md#2]  (대괄호 안에 빈칸 없이, ':'나 '#'가 들어간 것)
+CITATION = re.compile(r"\[([^\[\]\s,]{2,60})\]")
+
+
+def check_citations(answer: str, events: list[dict], history: list[dict] | None = None) -> dict:
+    """답에 적힌 근거 번호가 이번 실행(과 앞 턴)의 도구 결과에 실제로 나온 번호인지 본다.
+    4편에서 모델이 없는 번호([approval:0])를 근거로 단 적이 있다. 근거를 달라고 시키는 것과
+    단 근거가 진짜인지 확인하는 것은 다른 일이라, 확인은 코드가 한다."""
+    cited = [c for c in dict.fromkeys(CITATION.findall(answer or "")) if (":" in c or "#" in c) and not c.startswith("http")]
+    seen = " ".join(str(e.get("content", "")) for e in events if e.get("type") == "tool" and e.get("ok", True))
+    seen += " " + " ".join(" ".join(h.get("actions") or []) for h in history or [])
+    known = [c for c in cited if c in seen]
+    return {"cited": cited, "known": known, "unknown": [c for c in cited if c not in known],
+            "used_tools": any(e.get("type") == "tool" for e in events)}
+
+
+def guard_citations(answer: str, events: list[dict], history: list[dict] | None = None) -> tuple[str, dict]:
+    """도구 결과에 없는 번호를 근거로 달았으면 답 끝에 그 사실을 덧붙인다."""
+    r = check_citations(answer, events, history)
+    if r["unknown"]:
+        answer += ("\n\n⚠ 확인: 답에 근거로 적힌 " + ", ".join(f"[{c}]" for c in r["unknown"])
+                   + "은(는) 이번에 도구가 돌려준 결과에 없는 번호입니다.")
+    return answer, r
 
 
 def action_summaries(events: list[dict], limit: int = 200) -> list[str]:

@@ -1,0 +1,9 @@
+order: doc_etl
+nodes:
+  scan:   {service: etl, action: scan}
+  ingest: {service: etl, action: ingest}
+edges:
+  - {from: scan.files, to: ingest.files}
+result: ingest.report
+deliveries:
+  - {requester: agent, on_success: agent.on_result, on_fail: agent.on_failed}

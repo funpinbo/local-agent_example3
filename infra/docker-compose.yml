@@ -1,4 +1,4 @@
-# 4편 저장소: PostgreSQL + pgvector (5편 데이터 실습까지 같이 쓴다)
+# 4편 저장소: PostgreSQL + pgvector (5편 데이터 실습까지 같이 쓴다), 5편: Qdrant
 #
 #   docker compose -f infra/docker-compose.yml up -d
 #   접속: 127.0.0.1:15432 (이 PC의 5432~5434는 다른 PostgreSQL들이 쓰고 있다)
@@ -26,6 +26,14 @@ services:
       timeout: 3s
       retries: 20
 
+  # 5편: 벡터 DB 비교용. pgvector와 같은 임베딩을 넣고 검색 결과·속도를 견준다.
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "127.0.0.1:6333:6333"     # REST (대시보드: http://127.0.0.1:6333/dashboard)
+    volumes:
+      - qdrant:/qdrant/storage
+
   adminer:
     image: adminer:5
     ports:
@@ -35,3 +43,4 @@ services:
 
 volumes:
   pgdata:
+  qdrant:

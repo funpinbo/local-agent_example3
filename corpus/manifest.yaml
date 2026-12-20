@@ -1,0 +1,384 @@
+- id: GUIDE-1007
+  title: 사내 로컬 LLM 사용 안내 (신규 입사자용)
+  type: 안내
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-10-07'
+  version: '1.0'
+  format: docx
+  file: guides/GUIDE-1007_llm_howto.docx
+  source_md: guides/GUIDE-1007_llm_howto.md
+- id: INC-1008
+  title: '[장애 보고] 2호기 메모리 부족으로 서버 중단'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-09'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1008_server2_oom.docx
+  source_md: incidents/INC-1008_server2_oom.md
+- id: INC-1027
+  title: '[장애 보고] 1호기 디스크 사용량 경고'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-27'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1027_server1_disk.docx
+  source_md: incidents/INC-1027_server1_disk.md
+- id: INC-1103
+  title: '[장애 보고] 1호기 드라이버 업데이트 후 GPU 인식 실패'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-04'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1103_server1_driver.docx
+  source_md: incidents/INC-1103_server1_driver.md
+- id: INC-1109
+  title: '[장애 보고] 2호기 vLLM 새 버전 기동 실패'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-10'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1109_server2_startup.docx
+  source_md: incidents/INC-1109_server2_startup.md
+- id: INC-1110
+  title: '[장애 보고] 사내 문서 검색 응답 지연'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-11'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1110_search_latency.docx
+  source_md: incidents/INC-1110_search_latency.md
+- id: INC-1111
+  title: '[장애 보고] GPU 모니터링 알림 누락'
+  type: 장애보고서
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-11-12'
+  version: '1.0'
+  format: docx
+  file: incidents/INC-1111_monitoring_alert.docx
+  source_md: incidents/INC-1111_monitoring_alert.md
+- id: OPS-01
+  title: 로컬 LLM 서버 개요
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-01'
+  version: '1.0'
+  format: md
+  file: llm_server/01_overview.md
+  source_md: llm_server/01_overview.md
+- id: OPS-02
+  title: 설치와 기동
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-10'
+  version: '1.1'
+  format: md
+  file: llm_server/02_install.md
+  source_md: llm_server/02_install.md
+- id: OPS-03
+  title: 메모리 부족(OOM) 대응
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-09'
+  version: '1.0'
+  format: md
+  status: 폐지
+  superseded_by: OPS-03v2
+  file: llm_server/03_oom.md
+  source_md: llm_server/03_oom.md
+- id: OPS-03v2
+  title: 메모리 부족(OOM) 대응 (2판)
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-12'
+  version: '2.0'
+  format: md
+  supersedes: OPS-03
+  file: llm_server/03_oom_v2.md
+  source_md: llm_server/03_oom_v2.md
+- id: OPS-04
+  title: 요청 로그와 보관
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-28'
+  version: '1.0'
+  format: md
+  file: llm_server/04_logging.md
+  source_md: llm_server/04_logging.md
+- id: OPS-05
+  title: 사내 문서 검색 API
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-10'
+  version: '1.0'
+  format: md
+  file: llm_server/05_search_api.md
+  source_md: llm_server/05_search_api.md
+- id: OPS-06
+  title: GPU 증설 계획
+  type: 운영문서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-13'
+  version: '1.0'
+  format: md
+  file: llm_server/06_gpu_plan.md
+  source_md: llm_server/06_gpu_plan.md
+- id: MTG-1001
+  title: 로컬 LLM 도입 킥오프 회의록
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-10-01'
+  format: docx
+  attendees: 박지영, 이재휘, 이서준, 최하은
+  file: meetings/MTG-1001_kickoff.docx
+  source_md: meetings/MTG-1001_kickoff.md
+- id: MTG-1008
+  title: 주간 팀 회의록 (10월 2주)
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-10-08'
+  format: docx
+  attendees: 박지영, 이재휘, 이서준, 최하은
+  file: meetings/MTG-1008_weekly.docx
+  source_md: meetings/MTG-1008_weekly.md
+- id: MTG-1009
+  title: OOM 장애 회고 회의록
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-09'
+  format: docx
+  attendees: 박지영, 이재휘
+  file: meetings/MTG-1009_oom_review.docx
+  source_md: meetings/MTG-1009_oom_review.md
+- id: MTG-1015
+  title: 주간 팀 회의록 (10월 3주)
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-10-15'
+  format: docx
+  attendees: 박지영, 이서준, 최하은
+  file: meetings/MTG-1015_weekly.docx
+  source_md: meetings/MTG-1015_weekly.md
+- id: MTG-1021
+  title: 로그 보관 기간 협의 회의록
+  type: 회의록
+  team: 보안팀
+  owner: 오태양
+  date: '2026-10-21'
+  format: docx
+  attendees: 오태양, 이재휘
+  file: meetings/MTG-1021_log_retention.docx
+  source_md: meetings/MTG-1021_log_retention.md
+- id: MTG-1022
+  title: 주간 팀 회의록 (10월 4주)
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-10-22'
+  format: docx
+  attendees: 박지영, 이재휘, 이서준, 최하은
+  file: meetings/MTG-1022_weekly.docx
+  source_md: meetings/MTG-1022_weekly.md
+- id: MTG-1023
+  title: 기술본부 월간 회의록 (10월)
+  type: 회의록
+  team: 기술본부
+  owner: 한동호
+  date: '2026-10-23'
+  format: docx
+  attendees: 한동호, 박지영
+  file: meetings/MTG-1023_division.docx
+  source_md: meetings/MTG-1023_division.md
+- id: MTG-1112
+  title: 주간 팀 회의록 (11월 2주)
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 최하은
+  date: '2026-11-12'
+  format: docx
+  attendees: 박지영, 이재휘, 이서준, 최하은
+  file: meetings/MTG-1112_weekly.docx
+  source_md: meetings/MTG-1112_weekly.md
+- id: MTG-1113
+  title: GPU 증설 견적 검토 회의록
+  type: 회의록
+  team: AI플랫폼팀
+  owner: 이서준
+  date: '2026-11-13'
+  format: docx
+  attendees: 이서준, 이재휘
+  file: meetings/MTG-1113_gpu_quote.docx
+  source_md: meetings/MTG-1113_gpu_quote.md
+- id: POL-LLM
+  title: 사내 로컬 LLM 서비스 이용 지침
+  type: 지침
+  team: AI플랫폼팀
+  owner: 박지영
+  date: '2026-10-01'
+  version: '1.0'
+  format: pdf
+  file: policy/llm_usage_guideline.pdf
+  source_md: policy/llm_usage_guideline.md
+- id: POL-PRIV
+  title: 개인정보 처리 지침
+  type: 지침
+  team: 보안팀
+  owner: 오태양
+  date: '2026-03-15'
+  version: '1.4'
+  format: pdf
+  file: policy/privacy_guideline.pdf
+  source_md: policy/privacy_guideline.md
+- id: POL-BUY
+  title: 구매 규정
+  type: 규정
+  team: 구매팀
+  owner: 윤소라
+  date: '2026-01-02'
+  version: '2.0'
+  format: pdf
+  file: policy/purchase_policy.pdf
+  source_md: policy/purchase_policy.md
+- id: POL-REC
+  title: 문서 관리 및 보존 규정
+  type: 규정
+  team: 경영지원팀
+  owner: 경영지원팀
+  date: '2026-02-01'
+  version: '1.3'
+  format: pdf
+  file: policy/records_policy.pdf
+  source_md: policy/records_policy.md
+- id: POL-SEC
+  title: 정보보안 규정
+  type: 규정
+  team: 보안팀
+  owner: 오태양
+  date: '2026-09-01'
+  version: '3.2'
+  format: pdf
+  file: policy/security_policy.pdf
+  source_md: policy/security_policy.md
+- id: POL-TRV
+  title: 출장 및 여비 규정
+  type: 규정
+  team: 경영지원팀
+  owner: 경영지원팀
+  date: '2025-07-01'
+  version: '1.1'
+  format: pdf
+  file: policy/travel_policy.pdf
+  source_md: policy/travel_policy.md
+- id: PUR-1014P
+  title: GPU 모니터링 라이선스 구매 품의서
+  type: 품의서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-14'
+  format: docx
+  file: purchase/PUR-1014_monitoring_proposal.docx
+  source_md: purchase/PUR-1014_monitoring_proposal.md
+- id: PUR-1105Q
+  title: 개발용 노트북 견적 비교표
+  type: 견적
+  team: 구매팀
+  owner: 윤소라
+  date: '2026-11-05'
+  format: xlsx
+  file: purchase/PUR-1105_laptop_quotes.xlsx
+  source_md: purchase/PUR-1105_laptop_quotes.md
+- id: PUR-1118Q
+  title: GPU 서버 견적 비교표
+  type: 견적
+  team: 구매팀
+  owner: 윤소라
+  date: '2026-11-18'
+  format: xlsx
+  file: purchase/PUR-1118_gpu_quotes.xlsx
+  source_md: purchase/PUR-1118_gpu_quotes.md
+- id: PUR-1119P
+  title: GPU 서버 증설 구매 품의서
+  type: 품의서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-19'
+  format: docx
+  file: purchase/PUR-1119_gpu_proposal.docx
+  source_md: purchase/PUR-1119_gpu_proposal.md
+- id: RPT-1016
+  title: AI 인프라 세미나 출장 결과 보고
+  type: 보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-16'
+  format: docx
+  file: reports/RPT-1016_seminar_trip.docx
+  source_md: reports/RPT-1016_seminar_trip.md
+- id: RPT-1103
+  title: 10월 로컬 LLM 운영 보고서
+  type: 보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-03'
+  version: '1.0'
+  format: docx
+  file: reports/RPT-1103_october_ops.docx
+  source_md: reports/RPT-1103_october_ops.md
+- id: RPT-1109
+  title: 판교 데이터센터 견학 결과 보고
+  type: 보고서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-09'
+  format: docx
+  file: reports/RPT-1109_pangyo_visit.docx
+  source_md: reports/RPT-1109_pangyo_visit.md
+- id: SCN-1020
+  title: 정보보호 서약서
+  type: 서약서
+  team: 보안팀
+  owner: 오태양
+  date: '2026-10-20'
+  format: scan
+  file: scans/SCN-1020_security_pledge.pdf
+  source_md: scans/SCN-1020_security_pledge.md
+- id: SCN-1024
+  title: 보안 예외 신청서
+  type: 신청서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-10-24'
+  format: scan
+  file: scans/SCN-1024_security_exception.pdf
+  source_md: scans/SCN-1024_security_exception.md
+- id: SCN-1104
+  title: 장비 반출 신청서
+  type: 신청서
+  team: AI플랫폼팀
+  owner: 이재휘
+  date: '2026-11-04'
+  format: scan
+  file: scans/SCN-1104_equipment_out.pdf
+  source_md: scans/SCN-1104_equipment_out.md

@@ -143,7 +143,8 @@ ITEMS: list[Item] = [
          "4편. 비서 코드 안의 도구(그룹웨어 읽기 10개 + 문서 검색) + MCP 서버 도구(servers.yaml). "
          "모델이 본 프롬프트 원문, 쓴 글자, MCP JSON-RPC 메시지를 그대로 보여 준다.",
          options=[{"key": "stage", "label": "장별 상태 (블로그 재현용)",
-                   "choices": [["5", "5장(서비스 기본) — MCP 4개 + Skill + 단계 계획 + 대화 이어가기"], ["3", "3장 — MCP 4개(그룹웨어 서버 포함), Skill 없음"],
+                   "choices": [["p5", "5편(서비스 기본) — 4편 5장 + 사내 문서 MCP 서버(검색·그래프) + 근거 번호 확인"],
+                               ["5", "4편 5장 — MCP 4개 + Skill + 단계 계획 + 대화 이어가기"], ["3", "3장 — MCP 4개(그룹웨어 서버 포함), Skill 없음"],
                                ["2", "2장 — 비서 코드 도구 + 기성 MCP(time·filesystem·notion)"],
                                ["1", "1장 — 비서 코드 안의 도구만"]]}]),
     Item("chat_qa", "chat", "문서 질문 (챗봇)", None, "question",
@@ -420,13 +421,15 @@ def run_assistant(job: "Job", question: str) -> dict:
             return "approve", ans["args"], ans.get("comment", "")
         return ("approve" if action == "approve" else "reject"), args, ans.get("comment", "")
 
-    # 장별 상태: 1장 = MCP 없음, 2장 = 기성 MCP만(그룹웨어 서버 없이), 3장 = MCP 전부, 5장 = MCP 전부 + Skill
-    stage = str(job.opts.get("stage") or "5")
-    use_skills = job.opts.get("skills", "on" if stage == "5" else "off") == "on"
-    use_planner = job.opts.get("planner", "on" if stage == "5" else "off") == "on"
-    exclude = {"groupware"} if stage == "2" else set()
+    # 장별 상태: 1장 = MCP 없음, 2장 = 기성 MCP만(그룹웨어 서버 없이), 3장 = 4편 MCP 전부, 5장 = 3장 + Skill,
+    # p5(5편, 기본) = 5장 + 사내 문서 MCP 서버. 4편 상태(1~5)는 문서 서버 없이 4편 그대로 재현한다.
+    stage = str(job.opts.get("stage") or "p5")
+    full = stage in ("5", "p5")
+    use_skills = job.opts.get("skills", "on" if full else "off") == "on"
+    use_planner = job.opts.get("planner", "on" if full else "off") == "on"
+    exclude = set() if stage == "p5" else {"groupware", "docs"} if stage == "2" else {"docs"}
     host = get_mcp_host() if stage != "1" else None
-    job.add({"type": "state", "node": "setup", "state": {"장별 상태": f"{stage}장", "Skill": use_skills,
+    job.add({"type": "state", "node": "setup", "state": {"장별 상태": "5편" if stage == "p5" else f"{stage}장", "Skill": use_skills,
                                                          "뺀 MCP 서버": sorted(exclude)}})
     if host is not None:
         host.acting_user = user              # 그룹웨어 MCP에 "누구 대신"으로 실린다
@@ -448,6 +451,10 @@ def run_assistant(job: "Job", question: str) -> dict:
         if host is not None:
             host.remove_listener(emit)
     r.answer = assistant.guard_write_claims(r.answer, job.events, tl)
+    r.answer, cites = assistant.guard_citations(r.answer, job.events, history)
+    if cites["cited"] or cites["used_tools"]:
+        emit({"type": "state", "node": "citations", "state": {"답에 적힌 근거": cites["cited"],
+                                                              "도구 결과에 없는 번호": cites["unknown"]}})
     log.finish(job.id, "done", r.answer, r.stop_reason)
     if conversation:
         CONVERSATIONS.setdefault(conversation, []).append(

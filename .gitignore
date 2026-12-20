@@ -33,16 +33,26 @@ common/sample_data/docs/_uploaded_files/
 common/sample_data/docs/uploads/
 
 # ---------------------------------------------------------------- 작업 노트 — 공개하지 않는다
-# 계획·진행 기록·인수인계·설계 대조 문서
-PLAN_*.md
-HANDOFF_*.md
-설계대조_*.md
-SERVING.md
-# 블로그 원고·실행 로그 (blog/logs에는 실제 프롬프트와 Notion 페이지 이름이 들어 있다)
+# 계획·진행 기록·인수인계·설계 대조 문서는 _notes/ 폴더에 모아 둔다.
+_notes/
+# 루트에 다시 생겨도 올라가지 않게 남겨 둔다. 앞의 /는 "루트에 있는 것만"이다.
+# (/ 없이 SERVING.md라고 쓰면 윈도 git은 대소문자를 안 가려서 docs/serving.md까지 빠진다)
+/PLAN_*.md
+/HANDOFF_*.md
+/설계대조_*.md
+/SERVING.md
+/GITHUB_*.md
+# 블로그 원고·실행 로그·캡처 사진 (blog/logs에는 실제 프롬프트와 Notion 페이지 이름이 들어 있다)
 blog/
+# 블로그 사진을 찍는 도구 (이 PC의 창·브라우저를 찍어 blog/shots에 넣는다. 예시 코드가 아니다)
+/*_실행_캡처.bat
+steps/p*_capture.py
 
 # ---------------------------------------------------------------- 로컬 도구 설정
 .claude/
 .vscode/
 .idea/
 *.log
+
+# 5편: kg.export가 만드는 OWL·SHACL·데이터 파일 (다시 만들 수 있다)
+kg/out/

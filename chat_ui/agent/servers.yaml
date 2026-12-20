@@ -15,6 +15,14 @@ servers:
     pass_user: true                          # 요청마다 _meta["local.office/user"] = 지금 사용자 — 누구 대신 부르나
     # read_only를 두지 않는다: 쓰기 도구(메일·일정·결재)도 붙인다. 실행 전에 비서가 사람 승인을 받는다.
 
+  docs:                                      # 5편: 사내 문서 검색·지식 그래프 (python -m chat_ui.mcp_servers.docs)
+    transport: http
+    url: ${DOCS_MCP_URL:-http://127.0.0.1:8302/mcp}
+    headers:
+      Authorization: "Bearer ${DOCS_MCP_KEY:-}"        # 서버에 DOCS_MCP_KEY를 주었을 때만 확인한다(없으면 빈 값)
+    read_only: true                          # 도구 세 개 모두 읽기(search_docs, read_doc, doc_graph)
+    # 이 서버가 붙으면 비서 코드 안의 옛 문서 검색(doc_search)은 빠진다. 4편 장별 상태(1~5장)에서는 붙이지 않는다.
+
   time:
     transport: stdio
     command: ${PYTHON}
