@@ -95,6 +95,12 @@ def iso(date_s: str, time_s: str | None = None) -> str | None:
     return f"{m.group(0)}T{int(t.group(1)):02d}:{t.group(2)}" if t else m.group(0)
 
 
+def day(s) -> str | None:
+    """2026.10.24, 2026-10-24, 2026/10/24, 2026년 10월 24일 → 2026-10-24. 날짜끼리 견줄 때 쓴다."""
+    m = re.search(r"(20\d\d)\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})", str(s or ""))
+    return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else None
+
+
 def mmdd(s: str, year: str) -> str | None:
     m = re.search(r"(\d{1,2})/(\d{1,2})", s)
     return f"{year}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else None
@@ -513,10 +519,10 @@ def extract_cross(docs: list[tuple[Parsed, DocMeta, Extraction]], gw: dict[str, 
         doc_appr = next((x.entities[e["src"]] for e in mine if e["src"].startswith("approval:doc-")), None)
         fields = kv(p)
         author = next((e["dst"] for e in x.edges if e["src"] == did and e["prop"] == "authoredBy"), None)
-        when = (doc_appr or {}).get("attrs", {}).get("created_at") or fields.get("신청일") or m.date
+        when = day((doc_appr or {}).get("attrs", {}).get("created_at") or fields.get("신청일") or m.date)
         for aid, a in gw_appr.items():
             title_hit = SequenceMatcher(None, norm(a["label"]), norm(m.title)).ratio() > 0.8
-            same_day = when and a["attrs"]["created_at"][:10] == str(when)[:10]
+            same_day = when and day(a["attrs"]["created_at"]) == when
             kind_hit = (a["attrs"]["kind"] == "구매품의" and doc_appr is not None) or \
                        (a["attrs"]["kind"] == "보안예외" and "보안 예외" in m.title)
             if title_hit or (same_day and kind_hit and drafter(aid) in (author, None)):
