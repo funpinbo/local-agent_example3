@@ -29,7 +29,7 @@ flowchart LR
 
 ## 서비스와 포트
 
-| 서비스 | 포트 | 실행 | 하는 일 |
+| 서비스 | 포트 | 실행 명령 | 역할 |
 |---|---|---|---|
 | PostgreSQL + pgvector | 15432 | `docker compose -f infra/docker-compose.yml up -d` | 그룹웨어 데이터, 비서 실행 기록 |
 | Adminer | 8081 | (위와 함께) | DB 관리 화면 |
@@ -45,14 +45,14 @@ PostgreSQL 포트가 15432인 것은 이 실습 PC의 5432~5434를 다른 Postgr
 
 ## 통신 경로
 
-| # | 누가 → 누구 | 방식 | 무엇 | 장 |
+| 번호 | 경로 | 방식 | 전달 내용 | 관련 글 |
 |---|---|---|---|---|
-| ① | 브라우저 → 비서 | HTTP POST, 진행은 SSE(또는 폴링) | 질문, 실행 과정, 승인 | 4 |
-| ② | 비서 → 모델 | Ollama `/api/generate`, raw 모드 | 우리가 렌더링한 프롬프트 글자 → 모델이 쓴 글자 | 1 |
-| ③ | 비서 → 기성 MCP 서버 | MCP, stdio(자식 프로세스) | `tools/list`, `tools/call` | 2 |
-| ④ | 비서 → 그룹웨어 MCP | MCP, Streamable HTTP + 서비스 키 + 사용자 `_meta` | 그룹웨어 도구 | 3 |
-| ⑤ | 그룹웨어 MCP → 그룹웨어 | REST, `X-User` | 실제 데이터 | 3 |
-| ⑥ | 그룹웨어 → (구독자) | `outbox_events` + `NOTIFY`, webhook | 변경 이벤트 | 4 |
+| ① | 브라우저 → 비서 | HTTP POST, 진행은 SSE(또는 폴링) | 질문, 실행 과정, 승인 | 4편 4장 |
+| ② | 비서 → 모델 | Ollama `/api/generate`, raw 모드 | 우리가 렌더링한 프롬프트 글자 → 모델이 쓴 글자 | 4편 1장 |
+| ③ | 비서 → 기성 MCP 서버 | MCP, stdio(자식 프로세스) | `tools/list`, `tools/call` | 4편 2장 |
+| ④ | 비서 → 그룹웨어 MCP | MCP, Streamable HTTP + 서비스 키 + 사용자 `_meta` | 그룹웨어 도구 | 4편 3장 |
+| ⑤ | 그룹웨어 MCP → 그룹웨어 | REST, `X-User` | 실제 데이터 | 4편 3장 |
+| ⑥ | 그룹웨어 → (구독자) | `outbox_events` + `NOTIFY`, webhook | 변경 이벤트 | 4편 4장 |
 | ⑦ | 비서 → 사내 문서 MCP | MCP, Streamable HTTP | 문서 조각·그래프 (`docs`·`kg` 스키마, 질문 임베딩은 Ollama bge-m3) | 5편 |
 | ⑧ | ETL → 그룹웨어 | REST | 사람·일정·결재 (그래프의 원천, OCR 교정 사전) | 5편 |
 
@@ -71,6 +71,8 @@ chat_ui/                 업무 비서 서버
     servers.yaml         붙일 MCP 서버 목록
     skills.py            Skill 불러오기
     runlog.py            실행 기록 → PostgreSQL agent 스키마
+    memory.py            대화와 기억 저장, 기억 고르기 (5편)
+    context.py           토큰 한도에 맞춰 고르기, 대화 요약 (5편)
   mcp_servers/groupware/ 그룹웨어 MCP 서버
   mcp_servers/docs/      사내 문서 MCP 서버 (5편)
   skills/                Skill 파일 (SKILL.md)

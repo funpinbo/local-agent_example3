@@ -40,7 +40,7 @@ servers:
     tools: [API-post-search, API-query-data-source, API-retrieve-page-markdown]
 ```
 
-| 키 | 뜻 |
+| 설정 | 설명 |
 |---|---|
 | `${이름}` | 환경 변수 또는 `.env`. `${PYTHON}` = 지금 파이썬, `${ROOT}` = 프로젝트 폴더. 값이 없으면 그 서버는 `needs_env`로 건너뛴다 |
 | `read_only` | 서버가 `readOnlyHint`를 단 도구만 붙인다 |
@@ -58,7 +58,7 @@ annotation은 스펙상 "힌트"이고 믿을 수 없는 서버의 것은 판단
 
 `MCPServer`, Streamable HTTP(stateless). 안에서 그룹웨어 REST를 부른다.
 
-| 도구 | 종류 | |
+| 도구 | 종류 | 설명 |
 |---|---|---|
 | `find_mails(query, since, until, box, limit)` | 읽기 | 기간은 날짜 범위(until 포함), 결과에 ref·이름(팀)·앞부분 |
 | `read_mail(mail_id)` | 읽기 | |
@@ -91,7 +91,7 @@ SDK 메모: Python SDK 2.x의 `streamable_http_client`에는 `headers` 인자가
 .\.venv\Scripts\python.exe -m chat_ui.mcp_servers.docs        # http://127.0.0.1:8302/mcp
 ```
 
-| 도구 | |
+| 도구 | 설명 |
 |---|---|
 | `search_docs(query, k, type, team, include_obsolete)` | 질문과 가까운 조각. 기본은 고정 길이 조각 + 키워드·의미 합치기(`DOCS_STRATEGY`, `DOCS_METHOD`). 폐지된 옛 판은 기본으로 뺀다. Ollama가 꺼져 있으면 키워드 검색만 하고 그렇게 알린다 |
 | `read_doc(ref)` | 문서 번호(`POL-SEC`)면 문서 정보와 목차, 조각 ref(`POL-SEC#f12`)면 그 조각의 원문과 앞뒤 조각. 새 판이 있으면 `superseded_by` |

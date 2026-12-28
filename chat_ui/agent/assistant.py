@@ -10,6 +10,7 @@
 - 5편: 사내 문서 MCP 서버(docs)가 붙어 있으면 비서 코드 안의 옛 문서 검색(doc_search, md 6개 + BM25)을 빼고
   그 서버의 search_docs·read_doc·doc_graph를 쓴다. 답에 적힌 근거 번호가 실제 도구 결과에 있었는지는 코드가 확인한다
   (check_citations).
+- 5편: 기억과 앞 대화 요약은 context로 받아 시스템 프롬프트 뒤에 붙인다(memory.py, context.py).
 - 서비스 보강(블로그 이후): 대화 이어가기(history)와 단계 계획(planner).
   실제로 써 보니 "일정 만들고 그 내용으로 결재 올려 줘"에서 모델이 첫 단계만 하고 "진행하겠습니다"로 멈췄다.
   그래서 모델에게 먼저 단계 목록만 JSON으로 쓰게 하고, 단계가 둘 이상이면 코드가 한 단계씩 돌린다(3편 Planner–Executor).
@@ -157,11 +158,11 @@ STEP_RULE = """
 
 
 def plan(question: str, llm, tools_: list[toolcall.Tool], emit, *, user: str, user_name: str,
-         history: list[dict] | None = None, max_steps: int = 5) -> list[dict]:
+         history: list[dict] | None = None, max_steps: int = 5, extra: str = "") -> list[dict]:
     """모델에게 단계 목록만 JSON으로 쓰게 한다(Ollama format으로 JSON 모양을 묶는다)."""
     lines = "\n".join(f"- {t.name}: {(t.description or '').splitlines()[0][:120] if t.description else ''}"
                       for t in tools_ if t.source != "skill")
-    sysmsg = PLANNER_SYSTEM.format(today=date.today().isoformat(), user=user, user_name=user_name, tool_lines=lines)
+    sysmsg = PLANNER_SYSTEM.format(today=date.today().isoformat(), user=user, user_name=user_name, tool_lines=lines) + extra
     msgs = [{"role": "system", "content": sysmsg}] + _history_messages(history) + [{"role": "user", "content": question}]
     prompt = toolcall.render(msgs, [])
     out = llm.generate(prompt, format=PLAN_SCHEMA)
@@ -180,7 +181,8 @@ def plan(question: str, llm, tools_: list[toolcall.Tool], emit, *, user: str, us
 
 
 def execute_plan(question: str, steps: list[dict], llm, tools_: list[toolcall.Tool], emit, *,
-                 approve, user: str, user_name: str, history: list[dict] | None = None) -> toolcall.LoopResult:
+                 approve, user: str, user_name: str, history: list[dict] | None = None, extra: str = "",
+                 fit=None) -> toolcall.LoopResult:
     """코드가 단계를 하나씩 돌린다. 모델은 그 단계의 도구 하나만 보고 인자를 채운다."""
     by_name = {t.name: t for t in tools_}
     done: list[dict] = []
@@ -194,10 +196,10 @@ def execute_plan(question: str, steps: list[dict], llm, tools_: list[toolcall.To
         emit({"type": "step", "node": "executor", "i": i, "n": len(steps), "tool": tool.name, "goal": st["goal"]})
         result = None
         for attempt in range(2):          # 말로만 하고 안 부르면 한 번 더 시킨다
-            msgs = messages_for(question, user, user_name, rule, history)
+            msgs = messages_for(question, user, user_name, extra + rule, history)
             if attempt:
                 msgs.append({"role": "user", "content": f"설명하지 말고 지금 바로 {tool.name} 도구를 부르세요."})
-            r = toolcall.run_loop(llm, msgs, [tool], emit=emit, approve=approve, max_llm_calls=3)
+            r = toolcall.run_loop(llm, msgs, [tool], emit=emit, approve=approve, max_llm_calls=3, fit=fit)
             n_llm += r.llm_calls
             n_tool += r.tool_calls
             tool_msgs = [m["content"] for m in r.messages if m.get("role") == "tool"]
@@ -219,8 +221,8 @@ def execute_plan(question: str, steps: list[dict], llm, tools_: list[toolcall.To
                   + "위 단계는 이미 끝났다. 무엇을 했는지(못 했으면 왜인지) 사용자에게 2~3문장으로 답한다. "
                     "'~하겠습니다', '잠시만 기다려 주세요'처럼 앞으로 할 것처럼 쓰지 말고 '~했습니다'로 쓴다. "
                     "번호(id)는 위 결과에 있는 것만 그대로 쓴다. 도구는 부르지 않는다.")
-    r = toolcall.run_loop(llm, messages_for(question, user, user_name, final_rule, history), [], emit=emit,
-                          max_llm_calls=1)
+    r = toolcall.run_loop(llm, messages_for(question, user, user_name, extra + final_rule, history), [], emit=emit,
+                          max_llm_calls=1, fit=fit)
     n_llm += r.llm_calls
     # 모델의 마무리 글은 번호를 틀리게 쓰기도 했다 → 실제로 실행한 것은 코드가 적어 덧붙인다
     answer = r.answer.strip() + "\n\n" + execution_record(done, stopped)
@@ -247,10 +249,11 @@ def run(question: str, llm, emit: Callable[[dict], None], *, tool_list: list[too
         host=None, approve: toolcall.Approver | None = None, user: str = "jaehwi", user_name: str = "이재휘",
         use_skills: bool = False, skill_list: list[skills_mod.Skill] | None = None,
         use_planner: bool = False, history: list[dict] | None = None,
-        max_llm_calls: int = 8) -> toolcall.LoopResult:
+        max_llm_calls: int = 8, context: str = "", fit=None) -> toolcall.LoopResult:
+    """context: 기억과 앞 대화 요약(5편, context.build가 만든 글). 시스템 프롬프트 뒤에 붙는다."""
     ts = tool_list if tool_list is not None else tools(host)
     if use_planner:
-        steps = plan(question, llm, ts, emit, user=user, user_name=user_name, history=history)
+        steps = plan(question, llm, ts, emit, user=user, user_name=user_name, history=history, extra=context)
         by = {t.name: t for t in ts}
         # 단계가 둘 이상이거나 쓰기 단계가 있으면 코드가 돌린다. 쓰기 한 단계도 평소 루프에 맡겼더니
         # 실제 실행에서 "결재를 올리는 절차를 진행하겠습니다"라고 말만 하고 끝났다.
@@ -259,7 +262,7 @@ def run(question: str, llm, emit: Callable[[dict], None], *, tool_list: list[too
             emit({"type": "tools", "node": "setup", "names": [t.name for t in ts],
                   "sources": {t.name: t.source for t in ts}, "schemas": [t.schema() for t in ts], "hidden": 0})
             return execute_plan(question, steps, llm, ts, emit, approve=approve, user=user, user_name=user_name,
-                                history=history)
+                                history=history, extra=context, fit=fit)
     extra, provider = "", ts
     if use_skills:
         sk = skill_list if skill_list is not None else skills_mod.load_all()
@@ -270,5 +273,5 @@ def run(question: str, llm, emit: Callable[[dict], None], *, tool_list: list[too
     emit({"type": "tools", "node": "setup", "names": [t.name for t in first],
           "sources": {t.name: t.source for t in first}, "schemas": [t.schema() for t in first],
           "hidden": len(ts) - len([t for t in first if t.source != "skill"])})
-    return toolcall.run_loop(llm, messages_for(question, user, user_name, extra, history), provider, emit=emit,
-                             approve=approve, max_llm_calls=max_llm_calls)
+    return toolcall.run_loop(llm, messages_for(question, user, user_name, extra + context, history), provider, emit=emit,
+                             approve=approve, max_llm_calls=max_llm_calls, fit=fit)

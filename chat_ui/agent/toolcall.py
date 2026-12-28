@@ -165,12 +165,14 @@ Approver = Callable[[Tool, dict], tuple[str, dict, str]]
 def run_loop(llm, messages: list[dict], tools: list[Tool] | Callable[[], list[Tool]], *,
              emit: Callable[[dict], None] = lambda e: None,
              approve: Approver | None = None,
-             max_llm_calls: int = 8, max_same_call: int = 2, result_chars: int = 6000) -> LoopResult:
+             max_llm_calls: int = 8, max_same_call: int = 2, result_chars: int = 6000,
+             fit: Callable[[list[dict], list[Tool]], None] | None = None) -> LoopResult:
     """모델이 도구를 부르면 실행해서 결과를 tool 역할로 붙이고 다시 묻는다. 호출이 없으면 그 글이 답이다.
 
     멈추는 조건은 코드가 정한다(3편 1-4): LLM 호출 수 상한, 같은 호출 반복.
     잘못된 호출(없는 도구, 깨진 JSON, 실행 오류)은 멈추지 않고 오류 글을 결과로 돌려줘 모델이 고치게 한다.
     tools가 함수면 LLM을 부를 때마다 다시 읽는다(5장 Skill: 불러오면 도구가 바뀐다).
+    fit을 주면 LLM을 부르기 전에 messages를 토큰 한도에 맞게 줄인다(5편, context.py).
     """
     get_tools = tools if callable(tools) else (lambda: tools)
     seen: dict[str, int] = {}
@@ -181,6 +183,8 @@ def run_loop(llm, messages: list[dict], tools: list[Tool] | Callable[[], list[To
             return LoopResult("(LLM 호출 상한에 걸려 멈췄습니다)", "max_llm_calls", messages, n_llm, n_tool)
         current = get_tools()
         by_name = {t.name: t for t in current}
+        if fit is not None:
+            fit(messages, current)
         prompt = render(messages, current)
         out = llm.generate(prompt)
         n_llm += 1

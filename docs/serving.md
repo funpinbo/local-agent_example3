@@ -15,7 +15,7 @@ llama-quantize.exe models\kanana-1.5-8b-bf16.gguf models\kanana-1.5-8b-Q8_0.gguf
 llama-quantize.exe models\kanana-1.5-8b-bf16.gguf models\kanana-1.5-8b-Q4_K_M.gguf Q4_K_M
 ```
 
-| 파일 | 크기 | 가중치 하나당 비트 |
+| 파일 | 크기 | 가중치당 비트 |
 |---|---|---|
 | bf16 GGUF | 16.07GB | 16.00 |
 | Q8_0 | 8.54GB | 8.50 |

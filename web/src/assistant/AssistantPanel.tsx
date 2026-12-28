@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { agentApi, follow, type Catalog, type CatalogItem, type McpServer, type Transport } from "./agentApi";
+import { agentApi, follow, type Catalog, type CatalogItem, type McpServer, type MemoryItem, type Transport } from "./agentApi";
 import { useDirectory } from "../util";
 import { RunCard, type Turn } from "./RunCard";
 
 const DEFAULT_KEY = "assistant";
+
+const MEMORY_KIND: Record<MemoryItem["kind"], string> = { semantic: "사실·선호", episodic: "있었던 일", procedural: "일하는 방법" };
 
 const PLACEHOLDER: Record<CatalogItem["input"], string> = {
   question: "사내 문서에 물어보세요. 예) OOM이 났던 원인은?",
@@ -50,6 +52,7 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
   const [uploadMsg, setUploadMsg] = useState("");
   const [mcp, setMcp] = useState<McpServer[] | null>(null);
   const [mcpBusy, setMcpBusy] = useState(false);
+  const [memories, setMemories] = useState<MemoryItem[] | null>(null);
   const stops = useRef(new Map<string, () => void>());
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -70,6 +73,12 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
   const items = catalog?.stages.flatMap((s) => s.items) ?? [];
   const item = items.find((i) => i.key === key) ?? items[0];
   const busy = turns.some((t) => t.status === "running" || t.status === "queued");
+
+  // 설정을 열 때마다 지금 사용자의 기억을 다시 읽는다
+  useEffect(() => {
+    if (!showSettings) return;
+    agentApi.memories(dir.me.id).then((m) => setMemories(m.memories), () => setMemories(null));
+  }, [showSettings, dir.me.id]);
 
   // 고른 설계의 선택지 기본값
   useEffect(() => {
@@ -280,6 +289,21 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
                 {mcpBusy ? "연결 중… (처음에는 npx가 서버를 내려받아 오래 걸린다)" : "지금 연결"}
               </button>
             )}
+          </div>
+          <div className="mcp-list">
+            <span className="muted">비서가 기억하는 내용</span>
+            {memories === null && <span className="muted">기억 저장소에 붙지 못했습니다</span>}
+            {memories?.length === 0 && <span className="muted">아직 없습니다</span>}
+            {memories?.map((m) => (
+              <div key={m.id} className="row-srv">
+                <b>{MEMORY_KIND[m.kind]}</b>
+                <span>{m.content}</span>
+                <span className="muted">{m.created_at.slice(0, 10)}</span>
+                <button className="link" onClick={async () => setMemories((await agentApi.forget(dir.me.id, m.id)).memories)}>
+                  지우기
+                </button>
+              </div>
+            ))}
           </div>
           <div className="uploads">
             <span>올린 문서 (문서 질문에 같이 검색)</span>

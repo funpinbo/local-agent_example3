@@ -8,7 +8,7 @@ docker compose -f infra/docker-compose.yml up -d
 
 ## 계정과 스키마 (`infra/db/init/00_roles.sql`, 컨테이너를 처음 만들 때 한 번)
 
-| 계정 | 스키마 | 쓰는 쪽 |
+| 계정 | 스키마 | 사용처 |
 |---|---|---|
 | `groupware` | `groupware` | 그룹웨어 서버만 |
 | `assistant` | `agent`, `docs`, `kg`, `etl` | 업무 비서 (그룹웨어 스키마 권한 없음) |
@@ -26,16 +26,19 @@ docker compose -f infra/docker-compose.yml up -d
 
 ### `agent` — 비서 실행 기록
 
-| 테이블 | 한 행 |
+| 테이블 | 내용 |
 |---|---|
 | `runs` | 실행 하나 (질문, 사용자, 모델, 멈춘 이유, 답) |
 | `llm_calls` | 모델 호출 한 번: **모델이 본 프롬프트 원문, 쓴 글자 원문**, 토큰 수, 시간, 첫 토큰 후보, HTTP 요청 |
 | `tool_calls` | 도구 호출: 이름, 인자, 결과, 성공 여부, 시간 |
 | `mcp_messages` | MCP JSON-RPC 메시지 원문 (보냄/받음) |
+| `conversations` | 대화 하나: 요약, 어느 턴까지 요약했는지 (5편) |
+| `turns` | 질문과 답 하나, 실행한 도구 (5편) |
+| `memories` | 기억 하나: 종류, 내용, 상태, 나온 턴, 기한, `vector(1024)` (5편, [기억과 컨텍스트](memory.md)) |
 
 ### `docs` — 사내 문서 (5편)
 
-| 테이블 | 한 행 |
+| 테이블 | 내용 |
 |---|---|
 | `documents` | 문서 하나 (대장 번호, 경로, 제목·종류·팀·작성자·날짜·판·상태, sha256, 칸별 출처, 파서 결과) |
 | `chunks` | 조각 하나 (방식 fixed·structure·semantic, 제목 경로, 쪽, 전문 검색용 `tsv`) |

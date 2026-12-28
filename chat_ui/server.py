@@ -36,7 +36,9 @@ class RunIn(BaseModel):
     shared: str | None = None
     cyclic: str | None = None
     skills: str | None = None           # 업무 비서: on | off (stage보다 우선)
-    stage: str | None = None            # 업무 비서: 1 | 2 | 3 | 5 — 장별 도구 구성
+    stage: str | None = None            # 업무 비서: 1 | 2 | 3 | 5 | p5 | p5m — 장별 도구 구성
+    memory: str | None = None           # 업무 비서: on | off (stage보다 우선) — 긴 기억 찾기·저장
+    context: str | None = None          # 업무 비서: on | off (stage보다 우선) — 토큰 한도에 맞춰 고르기·요약
     planner: str | None = None          # 업무 비서: on | off (stage보다 우선) — 단계 계획 후 코드가 한 단계씩
     conversation: str | None = None     # 업무 비서: 대화 id. 같은 id면 앞 턴을 이어서 본다
     memo_source: str | None = None
@@ -146,6 +148,31 @@ def router() -> APIRouter:
         if host is None:
             raise HTTPException(409, "MCP가 꺼져 있습니다")
         return {"servers": host.connect()}
+
+    # 기억 보기·지우기. 실습용이라 사용자는 그룹웨어처럼 X-User 헤더로만 구분한다.
+    def store():
+        from chat_ui.agent import memory
+        try:
+            return memory.default()
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(503, f"기억 저장소에 붙지 못했습니다: {type(e).__name__}")
+
+    @r.get("/api/memories")
+    def memories(x_user: str = Header(), old: bool = False):
+        return {"memories": store().list(x_user, include_old=old)}
+
+    @r.delete("/api/memories/{memory_id}")
+    def forget(memory_id: int, x_user: str = Header()):
+        if not store().forget(x_user, memory_id):
+            raise HTTPException(404, "없는 기억입니다")
+        return {"memories": store().list(x_user)}
+
+    @r.delete("/api/conversations/{conversation}")
+    def delete_conversation(conversation: str, x_user: str = Header()):
+        """대화 원문과 요약을 지운다. 그 대화에서 나온 긴 기억은 남는다(따로 지운다)."""
+        if not store().delete_conversation(x_user, conversation):
+            raise HTTPException(404, "없는 대화입니다")
+        return {"deleted": conversation}
 
     @r.get("/api/uploads")
     def list_uploads():

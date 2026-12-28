@@ -36,7 +36,7 @@ Thing
 
 ## DB가 지키는 규칙 (`infra/db/migrations/kg/001_init.sql`)
 
-| 규칙 | 어디서 | 어기면 |
+| 규칙 | 검사 위치 | 위반 시 |
 |---|---|---|
 | 클래스의 필수 속성·허용 값·정수 | `entity` 트리거 | 쓰기 거부 |
 | 도메인·레인지 (상위 클래스 포함, 재귀 CTE) | `edge` 트리거 | 쓰기 거부 |
@@ -49,7 +49,7 @@ Thing
 
 ## 질의 함수
 
-| 함수 | 쓰임 |
+| 함수 | 용도 |
 |---|---|
 | `follow(시작, 관계, 깊이)` | 한 관계(하위 관계 포함)를 따라 내려가기: `follow('team:AI플랫폼팀','partOf')` |
 | `latest_version(문서)` | `supersededBy`를 끝까지: `latest_version('doc:OPS-03')` → `doc:OPS-03v2` |

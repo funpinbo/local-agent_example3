@@ -1,4 +1,4 @@
-r"""5편 (5) 실습: 문서가 바뀌었을 때 무엇이 따라 바뀌는지 본다 (증분 적재, 근거 단위로 걷어 내기).
+r"""5편 추가 실습: 문서가 바뀌었을 때 무엇이 따라 바뀌는지 본다 (증분 적재, 근거 단위로 걷어 내기).
 
     $env:PYTHONIOENCODING="utf-8"
     .\.venv\Scripts\python.exe steps\p5_ops.py

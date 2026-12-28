@@ -2,7 +2,7 @@
 
 ## 필요한 것
 
-| 무엇 | 확인한 버전 | 비고 |
+| 프로그램 | 버전 | 비고 |
 |---|---|---|
 | Python | 3.12 | |
 | Node.js | 22 | 웹 화면 빌드 |
@@ -66,7 +66,7 @@ ollama pull bge-m3                                   # 임베딩 모델 (1024차
 
 스캔본 3개를 읽을 OCR 엔진이 하나 있어야 한다. 둘 다 없으면 스캔본은 글 없이 적재된다.
 
-| 엔진 | 확인한 버전 | 누가 쓰나 |
+| 엔진 | 버전 | 사용처 |
 |---|---|---|
 | Tesseract | 5.4.0 + 한국어 `tessdata_best` | 테스트(`test_p5_etl.py`), `--ocr tesseract` |
 | PaddleOCR | 3.8.0 + paddlepaddle-gpu 3.3.1 (CUDA 12.9) | `steps/p5_etl.py`의 기본값 `--ocr auto`가 먼저 고른다 |
@@ -89,7 +89,7 @@ Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/main/kor.tr
 
 ## 환경 변수
 
-| 이름 | 기본값 | |
+| 이름 | 기본값 | 설명 |
 |---|---|---|
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | |
 | `LLM_MODEL` | `kanana-1.5-8b-q8` | |

@@ -14,23 +14,29 @@
 | POST | `/chat/api/run/{id}/resume` | 사람의 결정 `{action: approve\|reject\|edit, args?, comment?, title?}` |
 | GET | `/chat/api/mcp` | MCP 서버 상태, 연결할 때 오간 메시지 |
 | POST | `/chat/api/mcp/connect` | MCP 서버에 지금 붙기 |
+| GET | `/chat/api/memories` | 지금 사용자(`X-User`)의 기억. `?old=true`면 바뀌기 전 내용까지 |
+| DELETE | `/chat/api/memories/{id}` | 기억 지우기 (바뀌기 전 내용 포함) |
+| DELETE | `/chat/api/conversations/{id}` | 대화 원문과 요약 지우기 |
 | GET/POST/DELETE | `/chat/api/uploads` | 문서 질문용 문서 올리기(MSDF 색인) |
 | GET | `/chat/files/{name}` | 비서가 만든 docx 내려받기 |
 
 ## 업무 비서 (`key: "assistant"`)
 
-| 입력 | 뜻 |
+| 입력 | 설명 |
 |---|---|
 | `text` | 질문 |
 | `user` | 그룹웨어 사용자. 그룹웨어 MCP 호출에 "누구 대신"으로 실리고 시스템 프롬프트 이름이 된다 |
-| `stage` | 장별 도구 구성. `1` 비서 코드 안의 도구만(3편 그룹웨어 읽기 10 + 문서 검색) / `2` + 기성 MCP(time·filesystem·notion) / `3` + 그룹웨어 MCP(비서 코드의 그룹웨어 도구는 빠진다) / `5` 3 + Skill + 단계 계획(4편의 서비스 기본) / `p5` 5 + 사내 문서 MCP 서버 (5편, 기본). 1~5는 4편 재현용이라 문서 서버를 붙이지 않는다 |
+| `stage` | 장별 도구 구성. `1` 비서 코드 안의 도구만(3편 그룹웨어 읽기 10 + 문서 검색) / `2` + 기성 MCP(time·filesystem·notion) / `3` + 그룹웨어 MCP(비서 코드의 그룹웨어 도구는 빠진다) / `5` 3 + Skill + 단계 계획(4편의 서비스 기본) / `p5` 5 + 사내 문서 MCP 서버 (5편, 값을 주지 않았을 때) / `p5m` p5 + 기억 + 컨텍스트 관리 (5편, 화면의 기본값). 1~5는 4편 재현용이라 문서 서버를 붙이지 않는다 |
 | `skills` | `on`/`off`. 주면 `stage`보다 우선 |
+| `memory` | `on`/`off`. 긴 기억 찾기·저장. 주면 `stage`보다 우선 |
+| `context` | `on`/`off`. 토큰 한도에 맞춰 고르기, 대화 요약, 도구 결과 줄이기. 주면 `stage`보다 우선 |
+| `conversation` | 대화 id. 같은 id면 앞 턴을 이어서 본다 |
 
 쓰기 도구(그룹웨어 MCP의 메일·일정·결재)가 호출되면 실행이 `waiting`이 되고 `interrupt`에 `{kind: "tool", tool, server, args, description}`이 실린다. `resume`으로 승인·거절·인자 수정.
 
 ## 이벤트 종류 (타임라인)
 
-| type | 뜻 |
+| 종류 | 내용 |
 |---|---|
 | `state` | 설정·상태 (장별 상태 등) |
 | `mcp_status` | MCP 서버 상태 |

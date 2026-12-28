@@ -95,6 +95,9 @@ export type McpServer = {
   used: string[];
 };
 
+// 긴 기억 하나 (5편)
+export type MemoryItem = { id: number; kind: "semantic" | "episodic" | "procedural"; content: string; created_at: string };
+
 export type JobStatus = "queued" | "running" | "waiting" | "done" | "error";
 export type Interrupt = {
   kind?: "tool";
@@ -115,10 +118,13 @@ export type StatusView = {
 };
 export type JobView = StatusView & { key: string; title: string; events: Step[] };
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, user?: string): Promise<T> {
   const res = await fetch(AGENT_URL + path, {
     method,
-    headers: body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {},
+    headers: {
+      ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+      ...(user ? { "X-User": user } : {}),
+    },
     body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -141,6 +147,8 @@ export const agentApi = {
     call<JobView>("POST", `/chat/api/run/${id}/resume`, { action, ...extra }),
   mcp: () => call<{ servers: McpServer[]; boot_log: Step[]; disabled: boolean }>("GET", "/chat/api/mcp"),
   mcpConnect: () => call<{ servers: McpServer[] }>("POST", "/chat/api/mcp/connect"),
+  memories: (user: string) => call<{ memories: MemoryItem[] }>("GET", "/chat/api/memories", undefined, user),
+  forget: (user: string, id: number) => call<{ memories: MemoryItem[] }>("DELETE", `/chat/api/memories/${id}`, undefined, user),
   uploads: () => call<{ files: string[]; corpus: string | null }>("GET", "/chat/api/uploads"),
   upload: (file: File) => {
     const fd = new FormData();

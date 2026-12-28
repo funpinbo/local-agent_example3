@@ -143,7 +143,8 @@ ITEMS: list[Item] = [
          "4편. 비서 코드 안의 도구(그룹웨어 읽기 10개 + 문서 검색) + MCP 서버 도구(servers.yaml). "
          "모델이 본 프롬프트 원문, 쓴 글자, MCP JSON-RPC 메시지를 그대로 보여 준다.",
          options=[{"key": "stage", "label": "장별 상태 (블로그 재현용)",
-                   "choices": [["p5", "5편(서비스 기본) — 4편 5장 + 사내 문서 MCP 서버(검색·그래프) + 근거 번호 확인"],
+                   "choices": [["p5m", "5편(서비스 기본) — 사내 문서 + 기억 + 컨텍스트 관리"],
+                               ["p5", "5편 5(1)~5(4) — 4편 5장 + 사내 문서 MCP 서버(검색·그래프) + 근거 번호 확인"],
                                ["5", "4편 5장 — MCP 4개 + Skill + 단계 계획 + 대화 이어가기"], ["3", "3장 — MCP 4개(그룹웨어 서버 포함), Skill 없음"],
                                ["2", "2장 — 비서 코드 도구 + 기성 MCP(time·filesystem·notion)"],
                                ["1", "1장 — 비서 코드 안의 도구만"]]}]),
@@ -381,9 +382,86 @@ def _user_name(user: str) -> str:
     return user
 
 
-# 대화 이어가기: 대화 id → 앞 턴들 [{"user", "assistant", "actions"}]. 서버가 꺼지면 사라진다(실습용).
+# 대화 이어가기(4편): 대화 id → 앞 턴들 [{"user", "assistant", "actions"}]. 서버가 꺼지면 사라진다.
+# 5편 p5m은 이것 대신 DB에 저장한 대화를 쓴다(agent/memory.py). DB에 못 붙으면 이쪽으로 돌아온다.
 CONVERSATIONS: dict[str, list[dict]] = {}
 HISTORY_TURNS = 6
+_counter = None                      # 토큰 수 어림(context.TokenCounter). 실행할 때마다 실제 토큰 수로 고쳐진다
+
+
+def _token_counter():
+    global _counter
+    if _counter is None:
+        from chat_ui.agent.context import TokenCounter
+        _counter = TokenCounter()
+    return _counter
+
+
+def _memory_store(job: "Job"):
+    """기억 저장소. DB나 임베딩 서버에 붙지 못하면 경고만 남기고 기억 없이 답한다."""
+    from chat_ui.agent import memory
+    try:
+        return memory.default()
+    except Exception as e:  # noqa: BLE001
+        job.add({"type": "state", "node": "memory", "state": {"경고": f"기억을 쓸 수 없습니다({type(e).__name__}: {e})"}})
+        return None
+
+
+def _prepare_context(job: "Job", store, question: str, user: str, user_name: str, conversation: str | None,
+                     history: list[dict], tool_list: list, use_memory: bool, use_context: bool, counter):
+    """질문을 보내기 전: 저장한 대화와 기억을 읽고, 토큰 한도 안에서 무엇을 넣을지 정한다. (고른 것, 요약하지 않은 턴)"""
+    from chat_ui.agent import assistant, context
+    summary, memories, turns = "", [], history
+    try:
+        if store is not None and conversation:
+            summary, upto = store.summary(user, conversation)
+            turns = store.turns(user, conversation, upto)
+        if store is not None and use_memory:
+            memories = store.search(user, question)
+    except Exception as e:  # noqa: BLE001
+        job.add({"type": "state", "node": "memory", "state": {"경고": f"기억을 읽지 못했습니다({type(e).__name__}: {e})"}})
+    if use_context:
+        budget = context.Budget()
+        base = assistant.messages_for("", user, user_name)[0]["content"]
+        tools_text = json.dumps([t.schema() for t in tool_list], ensure_ascii=False)
+    else:                            # 한도를 보지 않고 최근 턴과 기억을 그대로 넣는다(비교용)
+        budget, base, tools_text = context.Budget(window=10**9), "", ""
+        turns = turns[-HISTORY_TURNS:]
+    ctx = context.build(question, base=base, tools_text=tools_text, summary=summary, history=turns, memories=memories,
+                        budget=budget, count=counter)
+    job.add({"type": "state", "node": "context", "state": {
+        "토큰(어림)": ctx.tokens, "한도": budget.start_limit if use_context else "없음",
+        "넣은 것": [f"{r['name']} {r['tokens']}" for r in ctx.report if r["used"]],
+        "뺀 턴": len(ctx.dropped), "기억": [m.line() for m in memories]}})
+    return ctx, turns
+
+
+def _after_answer(job: "Job", store, llm, emit, question: str, answer: str, user: str, conversation: str | None,
+                  actions: list[str], turns: list[dict], dropped: list[dict], use_memory: bool, use_context: bool) -> None:
+    """답을 만든 뒤: 턴을 저장하고, 기억할 것을 고르고, 길어진 대화를 요약한다. 실패해도 답은 그대로 돌려준다."""
+    from chat_ui.agent import context, memory
+
+    def attempt(what: str, fn):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            job.add({"type": "state", "node": "memory", "state": {"경고": f"{what} 실패({type(e).__name__}: {e})"}})
+
+    def shorten():
+        old = context.to_compress(turns, dropped)
+        if not old:
+            return
+        before, _ = store.summary(user, conversation)
+        text = context.compress(llm, before, old, emit)
+        if text != before:
+            store.save_summary(user, conversation, text, old[-1]["id"])
+            emit({"type": "state", "node": "compress", "state": {"줄인 턴": len(old), "요약": text}})
+
+    turn_id = attempt("대화 저장", lambda: store.add_turn(user, conversation, question, answer, actions)) if conversation else None
+    if use_memory:
+        attempt("기억 저장", lambda: memory.remember(store, llm, user, question, source_turn=turn_id, emit=emit))
+    if use_context and conversation:
+        attempt("대화 요약", shorten)
 
 
 def run_assistant(job: "Job", question: str) -> dict:
@@ -399,9 +477,13 @@ def run_assistant(job: "Job", question: str) -> dict:
     if not logged and log.error:
         job.add({"type": "state", "node": "runlog", "state": {"경고": log.error}})
 
+    counter = _token_counter()
+
     def emit(ev: dict) -> None:
         job.add(ev)
         log.event(job.id, ev)
+        if ev.get("type") == "llm_raw":
+            counter.learn(ev["prompt"], ev.get("prompt_tokens"))
 
     def approve(tool, args: dict) -> tuple[str, dict, str]:
         """쓰기 도구 앞에서 멈추고 패널의 승인 카드를 기다린다(job.status = waiting)."""
@@ -422,14 +504,18 @@ def run_assistant(job: "Job", question: str) -> dict:
         return ("approve" if action == "approve" else "reject"), args, ans.get("comment", "")
 
     # 장별 상태: 1장 = MCP 없음, 2장 = 기성 MCP만(그룹웨어 서버 없이), 3장 = 4편 MCP 전부, 5장 = 3장 + Skill,
-    # p5(5편, 기본) = 5장 + 사내 문서 MCP 서버. 4편 상태(1~5)는 문서 서버 없이 4편 그대로 재현한다.
+    # p5(5편) = 5장 + 사내 문서 MCP 서버, p5m(화면의 기본값) = p5 + 기억 + 컨텍스트 관리.
+    # 4편 상태(1~5)는 문서 서버 없이 4편 그대로 재현한다.
     stage = str(job.opts.get("stage") or "p5")
-    full = stage in ("5", "p5")
+    full = stage in ("5", "p5", "p5m")
+    use_memory = job.opts.get("memory", "on" if stage == "p5m" else "off") == "on"
+    use_context = job.opts.get("context", "on" if stage == "p5m" else "off") == "on"
     use_skills = job.opts.get("skills", "on" if full else "off") == "on"
     use_planner = job.opts.get("planner", "on" if full else "off") == "on"
-    exclude = set() if stage == "p5" else {"groupware", "docs"} if stage == "2" else {"docs"}
+    exclude = set() if stage in ("p5", "p5m") else {"groupware", "docs"} if stage == "2" else {"docs"}
     host = get_mcp_host() if stage != "1" else None
-    job.add({"type": "state", "node": "setup", "state": {"장별 상태": "5편" if stage == "p5" else f"{stage}장", "Skill": use_skills,
+    job.add({"type": "state", "node": "setup", "state": {"장별 상태": "5편" if stage in ("p5", "p5m") else f"{stage}장", "Skill": use_skills,
+                                                         "기억": use_memory, "컨텍스트 관리": use_context,
                                                          "뺀 MCP 서버": sorted(exclude)}})
     if host is not None:
         host.acting_user = user              # 그룹웨어 MCP에 "누구 대신"으로 실린다
@@ -442,8 +528,18 @@ def run_assistant(job: "Job", question: str) -> dict:
         if history:
             job.add({"type": "state", "node": "conversation",
                      "state": {"대화": conversation, "앞 턴 수": len(history)}})
+        store = _memory_store(job) if use_memory or use_context else None
+        ctx, turns, fit = None, history, None
+        if use_memory or use_context:
+            ctx, turns = _prepare_context(job, store, question, user, user_name, conversation, history, tl,
+                                          use_memory, use_context, counter)
+            history = ctx.history
+            if use_context:
+                from chat_ui.agent import context
+                fit = context.shrink_tool_results(context.Budget().prompt_limit, counter, emit)
         r = assistant.run(question, llm, emit, tool_list=tl, host=host, approve=approve, user=user,
-                          user_name=user_name, use_skills=use_skills, use_planner=use_planner, history=history)
+                          user_name=user_name, use_skills=use_skills, use_planner=use_planner, history=history,
+                          context=ctx.extra if ctx else "", fit=fit)
     except Exception:
         log.finish(job.id, "error")
         raise
@@ -451,14 +547,19 @@ def run_assistant(job: "Job", question: str) -> dict:
         if host is not None:
             host.remove_listener(emit)
     r.answer = assistant.guard_write_claims(r.answer, job.events, tl)
-    r.answer, cites = assistant.guard_citations(r.answer, job.events, history)
+    # 요약에 남은 번호도 앞 턴에서 실제로 나온 번호다
+    known = history + ([{"actions": [ctx.extra]}] if ctx else [])
+    r.answer, cites = assistant.guard_citations(r.answer, job.events, known)
     if cites["cited"] or cites["used_tools"]:
         emit({"type": "state", "node": "citations", "state": {"답에 적힌 근거": cites["cited"],
                                                               "도구 결과에 없는 번호": cites["unknown"]}})
     log.finish(job.id, "done", r.answer, r.stop_reason)
-    if conversation:
-        CONVERSATIONS.setdefault(conversation, []).append(
-            {"user": question, "assistant": r.answer, "actions": assistant.action_summaries(job.events)})
+    actions = assistant.action_summaries(job.events)
+    if store is not None:
+        _after_answer(job, store, llm, emit, question, r.answer, user, conversation, actions, turns,
+                      ctx.dropped, use_memory, use_context)
+    elif conversation:
+        CONVERSATIONS.setdefault(conversation, []).append({"user": question, "assistant": r.answer, "actions": actions})
     return {"final_answer": r.answer, "stop_reason": r.stop_reason, "llm_calls": r.llm_calls, "tool_calls": r.tool_calls}
 
 

@@ -1,4 +1,4 @@
-r"""5편 (5) 실습: 사내 문서 MCP 서버를 붙인 업무 비서에게 실제 모델로 물어보고 기록을 남긴다.
+r"""5편 추가 실습: 사내 문서 MCP 서버를 붙인 업무 비서에게 실제 모델로 물어보고 기록을 남긴다.
 
     $env:PYTHONIOENCODING="utf-8"
     .\.venv\Scripts\python.exe steps\p5_scenarios.py --list

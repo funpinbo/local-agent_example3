@@ -10,6 +10,7 @@
 | [tool-calling.md](tool-calling.md) | Tool Calling 층: 템플릿 렌더링, raw 모드, 파서, 실행 루프, 쓰기 승인 |
 | [mcp.md](mcp.md) | MCP 호스트(servers.yaml), 직접 만든 그룹웨어 MCP 서버, 사내 문서 MCP 서버(5편) |
 | [skills.md](skills.md) | Skill 파일 형식과 불러오기 |
+| [memory.md](memory.md) | 5편 기억과 컨텍스트: 대화·기억 저장, 기억 고르기, 토큰 한도, 대화 요약 |
 | [database.md](database.md) | PostgreSQL 스키마, 계정, 실행 기록 조회 |
 | [testing.md](testing.md) | 테스트와 실습 스크립트 (5편 글마다의 실습 포함) |
 | [part3.md](part3.md) | 3편 실습 코드(s1~s4, MSDF) |

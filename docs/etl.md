@@ -13,7 +13,7 @@ $env:PYTHONIOENCODING="utf-8"
 
 ## 단계
 
-| 단계 | 파일 | 하는 일 | 일부러 넣은 어려움 |
+| 단계 | 파일 | 처리 내용 | 확인할 문제 |
 |---|---|---|---|
 | 찾기 | `etl/extract.py` `discover` | 확장자가 아니라 파일 앞부분으로 형식 판단, sha256 | 글자층 없는 PDF → `scan` |
 | 읽기 | `etl/extract.py` | 형식마다 파서 → 같은 모양의 `Block`(heading·para·list·table) | PDF 머리글·바닥글, 쪽을 넘는 표, docx 병합 셀, xlsx 병합 제목·숫자 서식 |
