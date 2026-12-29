@@ -83,7 +83,7 @@ def messages_for(question: str, user: str = "jaehwi", user_name: str = "이재�
 
 
 WRITE_CLAIMS = ("올렸습니다", "보냈습니다", "추가했습니다", "등록했습니다", "만들었습니다", "상신했습니다",
-                "제출했습니다", "승인했습니다", "반려했습니다", "올렸어요", "보냈어요")
+                "제출했습니다", "승인했습니다", "반려했습니다", "완료했습니다", "완료되었습니다", "올렸어요", "보냈어요")
 
 
 def guard_write_claims(answer: str, events: list[dict], tools_: list[toolcall.Tool]) -> str:
@@ -94,6 +94,25 @@ def guard_write_claims(answer: str, events: list[dict], tools_: list[toolcall.To
     if did or not any(c in answer for c in WRITE_CLAIMS):
         return answer
     return answer + "\n\n⚠ 확인: 이번 실행에서 실제로 실행된 쓰기 작업(메일·일정·결재)은 없습니다. 답의 내용과 다를 수 있습니다."
+
+
+def guard_rejected(answer: str, events: list[dict]) -> str:
+    """승인하지 않은 작업을 코드가 적는다. 거절했는데 "성공적으로 완료되었습니다"라고 답한 적이 있다."""
+    names = [e["name"] for e in events if e.get("type") == "tool" and str(e.get("content", "")).startswith("사용자가 실행을 거절했습니다")]
+    if not names or "[실행 기록]" in answer:
+        return answer
+    return answer + f"\n\n⚠ 확인: 승인하지 않은 작업은 실행하지 않았습니다({', '.join(dict.fromkeys(names))})."
+
+
+LOOKUP = re.compile(r"(메일|일정|결재)[^.?!]*(알려|보여|찾아|읽어|뭐|몇|언제|있어|있나|왔|제목|목록)")
+
+
+def guard_unread(question: str, answer: str, events: list[dict]) -> str:
+    """메일·일정·결재를 묻는데 도구를 한 번도 쓰지 않고 답했으면 그 사실을 덧붙인다.
+    (긴 대화에서 "최근 메일 제목 세 개"에 도구 없이 없는 제목을 지어낸 적이 있다.)"""
+    if not LOOKUP.search(question) or any(e.get("type") == "tool" for e in events):
+        return answer
+    return answer + "\n\n⚠ 확인: 이번에는 메일·일정·결재를 조회하지 않고 앞 대화나 기억만 보고 답했습니다. 실제 내용과 다를 수 있습니다."
 
 
 # 근거 번호 모양: [mail:12] [approval:3] [POL-SEC#f12] [03_oom.md#2]  (대괄호 안에 빈칸 없이, ':'나 '#'가 들어간 것)
@@ -245,6 +264,17 @@ def execution_record(done: list[dict], stopped: str) -> str:
     return "\n".join(lines)
 
 
+def visible_tools(ts: list[toolcall.Tool], use_skills: bool, skill_list: list[skills_mod.Skill] | None = None,
+                  emit: Callable[[dict], None] | None = None):
+    """처음에 모델에게 보이는 것: (Skill 규칙, 도구 목록 또는 매번 다시 읽는 함수). Skill을 켜면 Notion·filesystem 도구는 숨긴다.
+    토큰을 셀 때(runner._prepare_context)도 이것을 쓴다. 숨긴 도구까지 세면 앞 대화와 기억이 들어갈 자리가 없다고 잘못 판단한다."""
+    if not use_skills:
+        return "", ts
+    sk = skill_list if skill_list is not None else skills_mod.load_all()
+    session = skills_mod.SkillSession(ts, sk, base=[t.name for t in ts if t.source in BASE_SOURCES], emit=emit)
+    return skills_mod.skill_rules(sk), session.tools
+
+
 def run(question: str, llm, emit: Callable[[dict], None], *, tool_list: list[toolcall.Tool] | None = None,
         host=None, approve: toolcall.Approver | None = None, user: str = "jaehwi", user_name: str = "이재휘",
         use_skills: bool = False, skill_list: list[skills_mod.Skill] | None = None,
@@ -263,15 +293,20 @@ def run(question: str, llm, emit: Callable[[dict], None], *, tool_list: list[too
                   "sources": {t.name: t.source for t in ts}, "schemas": [t.schema() for t in ts], "hidden": 0})
             return execute_plan(question, steps, llm, ts, emit, approve=approve, user=user, user_name=user_name,
                                 history=history, extra=context, fit=fit)
-    extra, provider = "", ts
+    sk = (skill_list if skill_list is not None else skills_mod.load_all()) if use_skills else []
+    extra, provider = visible_tools(ts, use_skills, sk, emit)
     if use_skills:
-        sk = skill_list if skill_list is not None else skills_mod.load_all()
-        session = skills_mod.SkillSession(ts, sk, base=[t.name for t in ts if t.source in BASE_SOURCES], emit=emit)
-        extra, provider = skills_mod.skill_rules(sk), session.tools
         emit({"type": "skills", "node": "setup", "skills": skills_mod.to_json(sk)})
     first = provider() if callable(provider) else provider
     emit({"type": "tools", "node": "setup", "names": [t.name for t in first],
           "sources": {t.name: t.source for t in first}, "schemas": [t.schema() for t in first],
           "hidden": len(ts) - len([t for t in first if t.source != "skill"])})
-    return toolcall.run_loop(llm, messages_for(question, user, user_name, extra + context, history), provider, emit=emit,
-                             approve=approve, max_llm_calls=max_llm_calls, fit=fit)
+    r = toolcall.run_loop(llm, messages_for(question, user, user_name, extra + context, history), provider, emit=emit,
+                          approve=approve, max_llm_calls=max_llm_calls, fit=fit)
+    if r.answer.strip() and not re.sub(r"[\s.,]", "", CITATION.sub("", r.answer)):
+        # 실제 실행에서 답이 "[mail:23]"처럼 번호뿐일 때가 있었다. 한 번만 문장으로 다시 쓰게 한다
+        msgs = r.messages + ([] if r.messages[-1]["role"] == "assistant" else [{"role": "assistant", "content": r.answer}])
+        again = toolcall.run_loop(llm, msgs + [{"role": "user", "content": "번호만 쓰지 말고 앞 질문의 답을 한국어 문장으로 다시 써 줘."}],
+                                  [], emit=emit, max_llm_calls=1, fit=fit)
+        r = toolcall.LoopResult(again.answer or r.answer, r.stop_reason, again.messages, r.llm_calls + again.llm_calls, r.tool_calls)
+    return r

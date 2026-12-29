@@ -149,6 +149,8 @@ export const agentApi = {
   mcpConnect: () => call<{ servers: McpServer[] }>("POST", "/chat/api/mcp/connect"),
   memories: (user: string) => call<{ memories: MemoryItem[] }>("GET", "/chat/api/memories", undefined, user),
   forget: (user: string, id: number) => call<{ memories: MemoryItem[] }>("DELETE", `/chat/api/memories/${id}`, undefined, user),
+  deleteConversation: (user: string, id: string) =>
+    call<{ deleted: string }>("DELETE", `/chat/api/conversations/${encodeURIComponent(id)}`, undefined, user),
   uploads: () => call<{ files: string[]; corpus: string | null }>("GET", "/chat/api/uploads"),
   upload: (file: File) => {
     const fd = new FormData();

@@ -129,3 +129,10 @@ def test_verified_read_overrides_server_hint(tmp_path):
         assert sorted(office["used"]) == ["add", "send_note"]
     finally:
         h.close()
+
+
+def test_empty_key_sends_no_header():
+    """DOCS_MCP_KEY를 비워 두면 "Bearer "만 남아 연결이 실패한 적이 있다."""
+    from chat_ui.agent.mcp_host import _headers
+    assert _headers({"Authorization": "Bearer "}) is None and _headers(None) is None
+    assert _headers({"Authorization": "Bearer abc"}) == {"Authorization": "Bearer abc"}

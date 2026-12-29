@@ -408,7 +408,8 @@ def _memory_store(job: "Job"):
 
 
 def _prepare_context(job: "Job", store, question: str, user: str, user_name: str, conversation: str | None,
-                     history: list[dict], tool_list: list, use_memory: bool, use_context: bool, counter):
+                     history: list[dict], tool_list: list, use_memory: bool, use_context: bool, counter,
+                     use_skills: bool = False):
     """질문을 보내기 전: 저장한 대화와 기억을 읽고, 토큰 한도 안에서 무엇을 넣을지 정한다. (고른 것, 요약하지 않은 턴)"""
     from chat_ui.agent import assistant, context
     summary, memories, turns = "", [], history
@@ -417,28 +418,33 @@ def _prepare_context(job: "Job", store, question: str, user: str, user_name: str
             summary, upto = store.summary(user, conversation)
             turns = store.turns(user, conversation, upto)
         if store is not None and use_memory:
-            memories = store.search(user, question)
+            memories = store.search(user, question, touch=False)
     except Exception as e:  # noqa: BLE001
         job.add({"type": "state", "node": "memory", "state": {"경고": f"기억을 읽지 못했습니다({type(e).__name__}: {e})"}})
     if use_context:
         budget = context.Budget()
-        base = assistant.messages_for("", user, user_name)[0]["content"]
-        tools_text = json.dumps([t.schema() for t in tool_list], ensure_ascii=False)
+        rules, visible = assistant.visible_tools(tool_list, use_skills)      # 모델에게 실제로 보이는 도구만 센다
+        base = assistant.messages_for("", user, user_name, rules)[0]["content"]
+        tools_text = json.dumps([t.schema() for t in (visible() if callable(visible) else visible)], ensure_ascii=False)
     else:                            # 한도를 보지 않고 최근 턴과 기억을 그대로 넣는다(비교용)
         budget, base, tools_text = context.Budget(window=10**9), "", ""
         turns = turns[-HISTORY_TURNS:]
     ctx = context.build(question, base=base, tools_text=tools_text, summary=summary, history=turns, memories=memories,
                         budget=budget, count=counter)
+    if ctx.memories:
+        store.touch([m.id for m in ctx.memories])            # 찾기만 하고 넣지 못한 기억은 쓴 것으로 세지 않는다
     job.add({"type": "state", "node": "context", "state": {
         "토큰(어림)": ctx.tokens, "한도": budget.start_limit if use_context else "없음",
         "넣은 것": [f"{r['name']} {r['tokens']}" for r in ctx.report if r["used"]],
-        "뺀 턴": len(ctx.dropped), "기억": [m.line() for m in memories]}})
+        "뺀 턴": len(ctx.dropped), "기억": [m.line() for m in ctx.memories],
+        **({"자리가 없어 뺀 기억": len(memories) - len(ctx.memories)} if len(memories) > len(ctx.memories) else {})}})
     return ctx, turns
 
 
 def _after_answer(job: "Job", store, llm, emit, question: str, answer: str, user: str, conversation: str | None,
-                  actions: list[str], turns: list[dict], dropped: list[dict], use_memory: bool, use_context: bool) -> None:
-    """답을 만든 뒤: 턴을 저장하고, 기억할 것을 고르고, 길어진 대화를 요약한다. 실패해도 답은 그대로 돌려준다."""
+                  actions: list[str], turns: list[dict], dropped: list[dict], use_memory: bool, use_context: bool) -> str:
+    """답을 만든 뒤: 턴을 저장하고, 기억할 것을 고르고, 길어진 대화를 요약한다. 실패해도 답은 그대로 돌려준다.
+    기억을 바꿨으면 답 뒤에 붙일 기록을 돌려준다."""
     from chat_ui.agent import context, memory
 
     def attempt(what: str, fn):
@@ -457,11 +463,30 @@ def _after_answer(job: "Job", store, llm, emit, question: str, answer: str, user
             store.save_summary(user, conversation, text, old[-1]["id"])
             emit({"type": "state", "node": "compress", "state": {"줄인 턴": len(old), "요약": text}})
 
+    r = None
     turn_id = attempt("대화 저장", lambda: store.add_turn(user, conversation, question, answer, actions)) if conversation else None
     if use_memory:
-        attempt("기억 저장", lambda: memory.remember(store, llm, user, question, source_turn=turn_id, emit=emit))
+        r = attempt("기억 저장", lambda: memory.remember(store, llm, user, question, source_turn=turn_id,
+                                                             wrote=any(e.get("type") == "interrupt" for e in job.events), emit=emit))
     if use_context and conversation:
         attempt("대화 요약", shorten)
+    return memory.note(question, r["done"], r["rejected"]) if r else ""
+
+
+def _ask_again_without_context(job: "Job", r, question: str, ctx, ask):
+    """기억이나 앞 대화를 넘겼더니 도구를 쓰지 않고 "없다"고 답할 때가 있다("GPU 서버 구매는 최하은 담당"이라는 기억이 있으면
+    품의 금액을 문서에서 찾지 않았다). 이때만 기억과 앞 대화를 빼고 한 번 더 묻고, 도구로 답을 찾았을 때만 그 답을 쓴다."""
+    from chat_ui.agent import assistant, memory
+    if ctx is None or not (ctx.memories or ctx.history or ctx.extra) or r.tool_calls:
+        return r
+    # 없는 근거 번호를 달고 지어낸 답도 다시 묻는다. 기억의 내용으로 답했으면 그대로 둔다
+    made_up = not memory.told(question) and assistant.check_citations(r.answer, [], ctx.history + [{"actions": [ctx.extra]}])["unknown"] \
+        and not memory.says_memory(r.answer, ctx.memories)
+    if not made_up and not memory.looks_unanswered(question, r.answer):
+        return r
+    job.add({"type": "state", "node": "context", "state": {"다시 묻기": "도구 없이 답을 찾지 못해 기억과 앞 대화를 빼고 다시 묻는다"}})
+    again = ask()
+    return again if again.tool_calls and not memory.looks_unanswered(question, again.answer) else r
 
 
 def run_assistant(job: "Job", question: str) -> dict:
@@ -525,6 +550,11 @@ def run_assistant(job: "Job", question: str) -> dict:
             st = host.connect()              # 처음이면 여기서 서버들을 띄우고 tools/list를 받는다
             job.add({"type": "mcp_status", "node": "mcp", "servers": st})
         tl = assistant.tools(host, exclude_servers=exclude)
+        if use_memory:
+            from chat_ui.agent import memory
+            if memory.only_told(question):
+                tl = [t for t in tl if not t.writes]
+                job.add({"type": "state", "node": "setup", "state": {"쓰기 도구": "뺌 (부탁 없이 알려 주기만 한 말)"}})
         if history:
             job.add({"type": "state", "node": "conversation",
                      "state": {"대화": conversation, "앞 턴 수": len(history)}})
@@ -532,31 +562,38 @@ def run_assistant(job: "Job", question: str) -> dict:
         ctx, turns, fit = None, history, None
         if use_memory or use_context:
             ctx, turns = _prepare_context(job, store, question, user, user_name, conversation, history, tl,
-                                          use_memory, use_context, counter)
+                                          use_memory, use_context, counter, use_skills)
             history = ctx.history
             if use_context:
                 from chat_ui.agent import context
                 fit = context.shrink_tool_results(context.Budget().prompt_limit, counter, emit)
-        r = assistant.run(question, llm, emit, tool_list=tl, host=host, approve=approve, user=user,
+        r = assistant.run(ctx.ask(question) if ctx else question, llm, emit, tool_list=tl, host=host, approve=approve, user=user,
                           user_name=user_name, use_skills=use_skills, use_planner=use_planner, history=history,
                           context=ctx.extra if ctx else "", fit=fit)
+        r = _ask_again_without_context(job, r, question, ctx, lambda: assistant.run(
+            question, llm, emit, tool_list=tl, host=host, approve=approve, user=user, user_name=user_name,
+            use_skills=use_skills, use_planner=use_planner, fit=fit))
     except Exception:
         log.finish(job.id, "error")
         raise
     finally:
         if host is not None:
             host.remove_listener(emit)
-    r.answer = assistant.guard_write_claims(r.answer, job.events, tl)
+    r.answer = assistant.guard_rejected(assistant.guard_write_claims(r.answer, job.events, tl), job.events)
     # 요약에 남은 번호도 앞 턴에서 실제로 나온 번호다
     known = history + ([{"actions": [ctx.extra]}] if ctx else [])
+    r.answer = assistant.guard_unread(question, r.answer, job.events)
     r.answer, cites = assistant.guard_citations(r.answer, job.events, known)
     if cites["cited"] or cites["used_tools"]:
         emit({"type": "state", "node": "citations", "state": {"답에 적힌 근거": cites["cited"],
                                                               "도구 결과에 없는 번호": cites["unknown"]}})
+    if store is not None and use_memory:
+        from chat_ui.agent import memory
+        r.answer = memory.guard_secret(question, r.answer)
     log.finish(job.id, "done", r.answer, r.stop_reason)
     actions = assistant.action_summaries(job.events)
     if store is not None:
-        _after_answer(job, store, llm, emit, question, r.answer, user, conversation, actions, turns,
+        r.answer += _after_answer(job, store, llm, emit, question, r.answer, user, conversation, actions, turns,
                       ctx.dropped, use_memory, use_context)
     elif conversation:
         CONVERSATIONS.setdefault(conversation, []).append({"user": question, "assistant": r.answer, "actions": actions})

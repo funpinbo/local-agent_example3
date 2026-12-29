@@ -53,6 +53,7 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
   const [mcp, setMcp] = useState<McpServer[] | null>(null);
   const [mcpBusy, setMcpBusy] = useState(false);
   const [memories, setMemories] = useState<MemoryItem[] | null>(null);
+  const [memoryMsg, setMemoryMsg] = useState("");
   const stops = useRef(new Map<string, () => void>());
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -77,6 +78,7 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
   // 설정을 열 때마다 지금 사용자의 기억을 다시 읽는다
   useEffect(() => {
     if (!showSettings) return;
+    setMemoryMsg("");
     agentApi.memories(dir.me.id).then((m) => setMemories(m.memories), () => setMemories(null));
   }, [showSettings, dir.me.id]);
 
@@ -299,11 +301,38 @@ export function AssistantPanel({ wide, onToggleWide, onDataChanged }: { wide: bo
                 <b>{MEMORY_KIND[m.kind]}</b>
                 <span>{m.content}</span>
                 <span className="muted">{m.created_at.slice(0, 10)}</span>
-                <button className="link" onClick={async () => setMemories((await agentApi.forget(dir.me.id, m.id)).memories)}>
+                <button
+                  className="link"
+                  onClick={async () => {
+                    try {
+                      setMemories((await agentApi.forget(dir.me.id, m.id)).memories);
+                      setMemoryMsg("지웠습니다.");
+                    } catch (e) {
+                      setMemoryMsg(`지우지 못했습니다: ${(e as Error).message}`);
+                    }
+                  }}
+                >
                   지우기
                 </button>
               </div>
             ))}
+            <button
+              className="link"
+              disabled={busy || turns.length === 0}
+              onClick={async () => {
+                try {
+                  await agentApi.deleteConversation(dir.me.id, conversation);
+                  setTurns([]);
+                  setConversation(newConversation());
+                  setMemoryMsg("지금 대화의 원문과 요약을 지웠습니다. 실행 기록(runs, llm_calls)에는 남아 있습니다.");
+                } catch (e) {
+                  setMemoryMsg(`대화를 지우지 못했습니다: ${(e as Error).message}`);
+                }
+              }}
+            >
+              지금 대화 지우기
+            </button>
+            {memoryMsg && <span className="muted">{memoryMsg}</span>}
           </div>
           <div className="uploads">
             <span>올린 문서 (문서 질문에 같이 검색)</span>

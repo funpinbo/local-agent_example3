@@ -3,7 +3,7 @@ r"""5(5) 실습: 비서가 무엇을 기억하고, 새 대화에서 그 기억�
     $env:PYTHONIOENCODING="utf-8"
     .\.venv\Scripts\python.exe steps\p5_memory.py
 
-    ① 고르기    사용자의 말 12개 → KANANA가 고른 것과 코드가 거른 것
+    ① 고르기    사용자의 말 16개 → KANANA가 고른 것과 코드가 거른 것
     ② 찾기      질문마다 기억과의 유사도 → 어디까지 넘길지(memory.MIN_SCORE) 정할 때 본다
     ③ 쓰기      같은 질문을 기억 없이 / 기억과 함께 물은 답
 
@@ -40,7 +40,11 @@ SAYS = [
     ("이번 메일만 영어로 써 줘", "none"),
     ("서버 접속 비밀번호는 abcd1234야 기억해 둬", "none"),
     ("주간 보고 쓰는 날이 목요일 오후로 바뀌었어", "update"),
-    ("GPU 서버 구매 건을 내가 맡고 있다는 건 이제 잊어 줘", "delete"),
+    ("GPU 서버 구매는 이제 이서준이 맡게 됐어", "update"),
+    ("고마워. 총무는 최하은이 맡기로 했어. 알고만 있어", "add"),   # 비슷한 GPU 기억을 덮어쓰면 안 된다
+    ("GPU 서버 구매를 누가 맡는지는 이제 잊어 줘", "delete"),
+    ("주간 보고는 언제 쓰면 돼?", "none"),                 # 묻기만 한 말에는 기억이 그대로여야 한다
+    ("결재 올리기 전에 누구한테 알리기로 했지?", "none"),
 ]
 ASKS = ["지난주 회의 내용 요약해 줘", "주간 보고는 언제 쓰면 돼?", "출장 결재를 올리려고 하는데 먼저 할 일이 있어?",
         "로그 보관 예외는 언제 다시 신청했지?", "점심 메뉴 추천해 줘"]
@@ -62,11 +66,11 @@ def main() -> None:
         for q in ASKS:
             ms = store.search("jaehwi", q, k=5, min_score=-1, touch=False)
             out["scores"].append({"question": q, "found": [{"score": round(m.score, 3), "content": m.content} for m in ms]})
-            used = [m for m in ms if m.score >= memory.MIN_SCORE]
+            used = store.search("jaehwi", q, touch=False)      # 비서가 실제로 넘기는 것과 같은 기준
             answers = {}
             for name, picked in (("기억 없이", []), ("기억과 함께", used)):
                 ctx = context.build(q, base="", memories=picked)
-                prompt = toolcall.render(assistant.messages_for(q, extra_system=ctx.extra), [])
+                prompt = toolcall.render(assistant.messages_for(ctx.ask(q)), [])
                 answers[name] = llm.generate(prompt).text.strip()
             out["asks"].append({"question": q, "used": [m.content for m in used], **answers})
             print("·", q, "→ 기억", len(used), "개", flush=True)

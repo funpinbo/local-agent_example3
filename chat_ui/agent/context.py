@@ -26,6 +26,9 @@ MARGIN = 256              # 어림값이 틀릴 때를 위한 여유. 창의 10�
 KEEP_TURNS = 2            # 요약하지 않고 원문으로 남길 최근 턴
 SUMMARY_TRIGGER = 6       # 요약하지 않은 턴이 이보다 많아지면 요약한다
 SHRUNK = 200              # 줄인 도구 결과에 남길 글자 수
+MEMORY_HEAD = "[내가 전에 알려 준 내용]\n"
+MEMORY_TAIL = ("\n내가 직접 알려 준 것이라 문서에 없어도 맞는 내용이다. 질문의 답이 위에 있으면 도구를 쓰지 말고 그대로 답한다. "
+               "답이 없으면 위 내용은 없는 것으로 본다.\n\n[질문]\n")
 REF = re.compile(r"\b(?:event|mail|approval):\d+\b|\b[A-Z]{2,}-[A-Z0-9]+#[fsm]\d+\b")
 
 
@@ -67,15 +70,22 @@ class Budget:
 
 @dataclass
 class Context:
-    """고른 결과. extra는 시스템 프롬프트 뒤에, history는 대화 턴으로 들어간다."""
+    """고른 결과. extra(앞 대화 요약)는 시스템 프롬프트 뒤에, history는 대화 턴으로, 기억은 질문 앞에 들어간다(ask)."""
     extra: str = ""
     history: list[dict] = field(default_factory=list)
     dropped: list[dict] = field(default_factory=list)       # 자리가 없어 빠진 턴
+    memories: list = field(default_factory=list)            # 실제로 넣은 기억
     report: list[dict] = field(default_factory=list)        # 무엇이 몇 토큰으로 들어갔는지
 
     @property
     def tokens(self) -> int:
         return sum(r["tokens"] for r in self.report if r["used"])
+
+    def ask(self, question: str) -> str:
+        """기억을 붙인 질문. 시스템 프롬프트 뒤에 두었을 때는 넘긴 기억과 다른 답이 많아서 질문 바로 앞에 둔다."""
+        if not self.memories:
+            return question
+        return MEMORY_HEAD + "\n".join(f"- {m.content}" for m in self.memories) + MEMORY_TAIL + question
 
 
 def turn_text(t: dict) -> str:
@@ -97,7 +107,6 @@ def build(question: str, *, base: str, tools_text: str = "", summary: str = "", 
     put("규칙", base, True)
     put("도구 정의", tools_text, True)
     put("질문", question, True)
-    parts = []
     summary_block = f"\n\n[앞 대화 요약]\n{summary}" if summary else ""
     use_summary = bool(summary) and put("앞 대화 요약", summary_block)
     turns = list(history or [])
@@ -106,13 +115,9 @@ def build(question: str, *, base: str, tools_text: str = "", summary: str = "", 
             break
         ctx.history.insert(0, turns.pop())
     ctx.dropped = turns
-    head = "\n\n[기억]\n사용자가 전에 알려 준 내용이다. 이번 질문과 관계있을 때만 쓰고, 이번 말과 다르면 이번 말을 따른다.\n"
-    kept = [m for m in memories or [] if put(f"기억 {m.id}", m.line())]
-    if kept:
-        parts.append(head + "\n".join(m.line() for m in kept))
-    if use_summary:
-        parts.append(summary_block)
-    ctx.extra = "".join(parts)
+    if memories and put("기억 안내", MEMORY_HEAD + MEMORY_TAIL):
+        ctx.memories = [m for m in memories if put(f"기억 {m.id}", m.line())]
+    ctx.extra = summary_block if use_summary else ""
     return ctx
 
 

@@ -67,6 +67,11 @@ def _expand(v: Any, env: dict[str, str], missing: set[str]) -> Any:
     return v
 
 
+def _headers(headers: dict | None) -> dict | None:
+    """값이 빈 헤더는 보내지 않는다. 키를 비워 두면 "Bearer "만 남는데, 이런 값은 HTTP 클라이언트가 거절해 연결이 끊긴다."""
+    return {k: v for k, v in (headers or {}).items() if v.strip() and v.strip().lower() != "bearer"} or None
+
+
 def _command(cmd: str) -> str:
     """Windows에서 npx는 셸 스크립트라 직접 실행이 안 된다 → npx.cmd를 찾는다."""
     if os.name == "nt" and not cmd.lower().endswith((".exe", ".cmd", ".bat")):
@@ -228,7 +233,7 @@ class McpHost:
         tap = lambda d, item: self._on_msg(s.name, d, item)  # noqa: E731
         if cfg.get("transport") == "http":
             from mcp.shared._httpx_utils import create_mcp_http_client   # 헤더(서비스 키)는 HTTP 클라이언트에 싣는다
-            http = create_mcp_http_client(headers=cfg.get("headers") or None)
+            http = create_mcp_http_client(headers=_headers(cfg.get("headers")))
             return Tap(streamable_http_client(cfg["url"], http_client=http), tap)
         params = StdioServerParameters(command=_command(cfg["command"]), args=cfg.get("args", []),
                                        env=cfg.get("env") or None, cwd=cfg.get("cwd") or str(config.ROOT))

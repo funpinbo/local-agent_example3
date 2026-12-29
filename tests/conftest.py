@@ -1,9 +1,13 @@
 """여러 테스트가 같이 쓰는 준비물."""
 
+import os
 import socket
 import uuid
 import threading
 import time
+
+# 비서가 남기는 실행 기록도 임시 스키마로 보낸다. runlog를 불러오기 전에 정해야 한다.
+AGENT_SCHEMA = os.environ["AGENT_SCHEMA"] = f"agent_test_{uuid.uuid4().hex[:10]}"
 
 import pytest
 import uvicorn
@@ -13,6 +17,16 @@ from infra.groupware import db as gw_db
 from infra.groupware.app import create_app
 from infra.groupware.seed import seed
 from infra.msdf.services import agent, groupware_sync
+
+
+def pytest_sessionfinish():
+    from chat_ui.agent import runlog
+    try:
+        if runlog._default is not None:
+            runlog._default.close()
+        gw_db.drop_schema(runlog.DSN, AGENT_SCHEMA)
+    except Exception:  # noqa: BLE001 - PostgreSQL이 없으면 지울 것도 없다
+        pass
 
 
 @pytest.fixture()
