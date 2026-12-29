@@ -69,6 +69,17 @@ def test_code_checks_what_the_model_picked(store):
     assert "abcd1234" not in json.dumps(r, ensure_ascii=False)
 
 
+@pytest.mark.parametrize("content, said, score, expected", [
+    ("주간 보고는 목요일 오후에 작성한다", "주간 보고 쓰는 날은 이제 잊어 줘", 0.643, True),     # 실제 화면에서 지워지지 않은 말
+    ("주간 보고는 목요일 오후에 작성한다", "주간 보고 양식은 잊어 줘", 0.643, False),
+    ("워크샵 장소는 속초이다", "워크샵 버스 예약은 잊어 줘", 0.643, False),
+    ("주간 보고는 목요일 오후에 작성한다", "주간 보고 쓰는 날은 이제 잊어 줘", 0.55, False),
+    ("GPU 서버 구매 업무를 이서준이 담당하고 있다", "총무 이야기는 잊어 줘", 0.7, False),
+])
+def test_which_memory_to_forget(content, said, score, expected):
+    assert memory.to_forget(memory.Memory(1, "semantic", content, score=score), said) is expected
+
+
 def test_update_does_not_replace_an_unrelated_memory(store):
     """실제 실행에서 KANANA가 새로 있었던 일을 update로 내서 결재 방법이 지워진 적이 있다."""
     store.add("jaehwi", "procedural", "결재를 올리기 전에 팀장님께 메일로 알린다")

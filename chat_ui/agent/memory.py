@@ -32,6 +32,7 @@ KINDS = {"semantic": "사실·선호", "episodic": "있었던 일", "procedural"
 WORD_SCORE = 0.45         # 질문과 같은 낱말이 있는 기억은 여기까지 넘긴다 ("회식 장소가 어떻게 됐지?"는 0.52였다)
 MIN_SCORE = 0.6           # 이보다 덜 비슷한 기억은 넘기지 않는다 (bge-m3 코사인 유사도, steps/p5_memory.py로 확인)
 SAME_SCORE = 0.65         # 지울 기억은 이보다 비슷해야 한다
+FORGET_SCORE = 0.6        # 대상이 거의 다 같을 때는 여기까지 낮춘다 ("주간 보고 쓰는 날은 이제 잊어 줘"는 0.643이었다)
 CHANGE_SCORE = 0.5        # 고칠 기억은 같은 대상인지 낱말로도 보므로(same_topic) 조금 낮게 둔다
 MAX_CONTENT = 200         # 기억 한 줄의 길이 상한
 EPISODIC_DAYS = 180       # 있었던 일은 이 기간이 지나면 찾지 않는다
@@ -490,6 +491,18 @@ def unmix(content: str, said: str, memories: list[dict]) -> str:
     return content
 
 
+def to_forget(m: Memory, question: str) -> bool:
+    """잊어 달라는 말이 이 기억을 가리키는지. 비슷한 정도가 조금 모자라면 대상이 같은지 낱말로 더 확인한다."""
+    t, asked = set(topic(m.content)), set(stems(question))
+    if not t & asked:
+        return False
+    if m.score >= SAME_SCORE:
+        return True
+    # "주간 보고 양식은 잊어 줘"로 주간 보고를 쓰는 날을 지우지 않는다
+    return (m.score >= FORGET_SCORE and len(t & asked) >= 0.7 * len(t) and not other_subject(m.content, question)
+            and not (asked & GENERIC) - set(stems(m.content)))
+
+
 def apply_ops(store: MemoryStore, user: str, question: str, ops: list[dict], source_turn: int | None = None,
               limit: int = 3) -> dict:
     """모델이 고른 것을 확인하고 저장한다. 저장한 것과 거른 이유를 함께 돌려준다.
@@ -513,7 +526,7 @@ def apply_ops(store: MemoryStore, user: str, question: str, ops: list[dict], sou
             content = unmix(fix_year(drop_today(content, question), question), question, store.list(user))
             found = store.search(user, content, k=5, min_score=CHANGE_SCORE, touch=False)
             if op == "delete":                               # 지우려는 기억이 사용자가 말한 것인지
-                near = next((m for m in found if m.score >= SAME_SCORE and set(topic(m.content)) & set(stems(question))), None)
+                near = next((m for m in found if to_forget(m, question)), None)
             else:
                 near = next((m for m in found if _norm(m.content) == _norm(content)), None)
             old = next((m for m in found if (m.kind == "episodic") == (kind == "episodic")
