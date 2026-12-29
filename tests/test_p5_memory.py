@@ -277,6 +277,7 @@ def test_summary_and_memories_are_placed_in_the_system_prompt():
     m = memory.Memory(1, "semantic", "표로 정리한 보고서를 좋아한다", "2026-12-28T10:00:00")
     c = context.build("질문", base="규칙", summary="워크샵 일정을 만들었다\n번호: event:17", memories=[m])
     assert "표로 정리한 보고서를 좋아한다" in c.ask("질문") and "event:17" in c.extra
+    assert "위에 적힌 일을 먼저 할 일로 알려 준다" in c.ask("결재 전에 먼저 할 일이 있어?")      # 실제 실행에서 기억을 두고도 "없다"고 답했다
     assert context.build("질문", base="규칙").ask("질문") == "질문"
 
 
